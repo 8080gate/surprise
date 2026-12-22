@@ -303,9 +303,10 @@
     left: var(--fx, 50%);
     top: var(--fy, 70%);
     z-index: 50;
-    width: 250vmax;
-    height: 250vmax;
-    margin: -125vmax 0 0 -125vmax;
+    width: 25vmax;   /* маленький слой, который растягивает видеокарта */
+    height: 25vmax;
+    margin: -12.5vmax 0 0 -12.5vmax;
+    will-change: transform, opacity;
     border-radius: 50%;
     pointer-events: none;
     opacity: 0;
@@ -314,8 +315,8 @@
   }
   .flash.is-in  { animation: flash-in 0.3s cubic-bezier(0.5, 0, 0.75, 0.6) forwards; }
   .flash.is-out { animation: flash-out 0.3s ease-out forwards; }
-  @keyframes flash-in  { from { opacity: 0.9; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
-  @keyframes flash-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1); } }
+  @keyframes flash-in  { from { opacity: 0.9; transform: scale(0); } to { opacity: 1; transform: scale(10); } }
+  @keyframes flash-out { from { opacity: 1; transform: scale(10); } to { opacity: 0; transform: scale(10); } }
 
   /* ---------- Окно с ошибкой ---------- */
   .build.is-failed .track__fill { background: var(--err); }
@@ -542,8 +543,8 @@
   .w { opacity: 0; }
   .w.is-lit { opacity: 1; animation: ignite 1.1s var(--ease); }
   @keyframes ignite {
-    from { opacity: 0; color: #FFF3D6; transform: translateY(16px) scale(1.25); text-shadow: 0 0 20px rgba(249, 190, 92, 1); }
-    45% { opacity: 1; color: #F9BE5C; text-shadow: 0 0 14px rgba(249, 190, 92, 0.7); }
+    from { opacity: 0; color: #FFF3D6; transform: translateY(16px) scale(1.25); }
+    45% { opacity: 1; color: #F9BE5C; }
   }
 
   .corner { position: absolute; pointer-events: none; }
@@ -1186,6 +1187,7 @@ const CONFIG = {
     cancelAnimationFrame(frame);
     printUpTo(schedule.length);
     $("runBtn").classList.add("is-ready");
+    stage.warm();
   }
 
   /* ---------- Синие розы: всё рисуется кодом, без картинок ---------- */
@@ -1320,11 +1322,18 @@ const CONFIG = {
       ART = {
         petals: TONES.map((t) => [petalSprite(t, false), petalSprite(t, true)]),
         leaf: leafSprite(),
+        small: [],
         gold: glowSprite("253,200,96"),
         blue: glowSprite("74,118,240"),
         cream: glowSprite("255,240,214"),
         red: glowSprite("255,90,95")
       };
+      // уменьшенные копии для летящих лепестков
+      ART.small = ART.petals.map((pair, i) => {
+        const c = makeCanvas(72, 72);
+        c.getContext("2d").drawImage(pair[i % 2], 0, 0, 72, 72);
+        return c;
+      });
     }
     return ART;
   }
@@ -1442,8 +1451,11 @@ const CONFIG = {
      Если WebGL недоступен, makeFlora вернёт null и букет нарисуется по-старому, в 2D. */
   function makeFlora() {
     const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true });
+    const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true, failIfMajorPerformanceCaveat: true });
     if (!gl) return null;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) return null;   // видеокарта не работает: 3D будет тормозить
 
     const VERT = `
       precision highp float;
@@ -1828,13 +1840,29 @@ const CONFIG = {
       }
     })();
 
-    return { render, place, turn, mul, fromTie, norm, atlas, FRAMES, SIDE, TIE };
+    // сколько миллисекунд занимает один кадр букета на этом устройстве
+    function cost() {
+      const k = { stem: 1, leaf: 1, bud: 1, gyp: 1, paper: 1, bow: 1 }, px = new Uint8Array(4);
+      const shot = () => {
+        const from = performance.now();
+        render(bouquetItems(api, ROSES3D.map(() => 1), k, 0, 0, 0), 520, 900, 66, 260, 330, 5.2, 2);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);   // дождаться видеокарты
+        return performance.now() - from;
+      };
+      shot();
+      return Math.min(shot(), shot());
+    }
+    const api = { render, place, turn, mul, fromTie, norm, atlas, FRAMES, SIDE, TIE, cost };
+    return api;
   }
 
   let flora;   // undefined: ещё не создан, null: WebGL недоступен
   function getFlora() {
     if (flora === undefined) {
-      try { flora = makeFlora(); } catch (e) { console.warn("3D-букет недоступен:", e.message); flora = null; }
+      try {
+        flora = makeFlora();
+        if (flora && flora.cost() > 45) flora = null;   // слишком медленно: рисуем плоский букет
+      } catch (e) { console.warn("3D-букет недоступен:", e.message); flora = null; }
     }
     return flora;
   }
@@ -1866,7 +1894,7 @@ const CONFIG = {
     const AUTO_FIRST_MS = 5000, AUTO_NEXT_MS = 1100;
 
     let W = 0, H = 0, dpr = 1;
-    let sharp = 2, slow = 0;   // на слабом телефоне чёткость холста снижается сама
+    let sharp = 2, slow = 0, lite = false, gap = 16, odd = false, scrollNow = 0;   // на слабом телефоне чёткость холста снижается сама
     let mode = "off", raf = 0, prev = 0, T = 0;
     let letters = [], roses = [], sprigs = [], bits = [], tiles = [], flies = [], drift = [];
     let tie = { x: 0, y: 0 };
@@ -1886,7 +1914,8 @@ const CONFIG = {
       canvas.height = H * dpr;
       canvas.style.width = W + "px";
       canvas.style.height = H + "px";
-      if (moved && mode === "weave") {   // телефон повернули посреди перехода
+      if (moved && prepared === 2) prepared = 1;   // размер сменился: лепестки разложим заново
+      if (moved && (mode === "weave" || prepared)) {   // телефон повернули посреди перехода
         const c = document.querySelector(".card").getBoundingClientRect();
         box = { x: c.left, y: c.top, w: c.width, h: c.height };
       }
@@ -1982,31 +2011,29 @@ const CONFIG = {
       });
       ctx.globalAlpha = 1;
     }
-    // flip имитирует переворот лепестка в воздухе
+    // flip имитирует переворот лепестка в воздухе.
+    // Матрицу задаём сразу целиком: лепестков сотни, и save/restore на каждый заметно тормозит
     function flyingPetal(x, y, size, angle, flip, alpha, tone) {
+      if (alpha <= 0.01 || x < -size || y < -size || x > W + size || y > H + size) return;
+      const c = Math.cos(angle) * dpr, n = Math.sin(angle) * dpr;
+      ctx.globalAlpha = Math.min(1, alpha);
       if (F) {
         const turnNo = ((flip / TAU) % 1 + 1) % 1, k = Math.floor(turnNo * F.FRAMES) % F.FRAMES, s = size * 1.3;
-        ctx.save();
-        ctx.globalAlpha = clamp01(alpha);
-        ctx.translate(x, y);
-        ctx.rotate(angle);
+        ctx.setTransform(c, n, -n, c, x * dpr, y * dpr);
         ctx.drawImage(F.atlas, k * F.SIDE, 0, F.SIDE, F.SIDE, -s / 2, -s / 2, s, s);
-        ctx.restore();
-        return;
+      } else {
+        const q = 0.35 + 0.65 * Math.abs(Math.cos(flip)), h = size / 2 * q;
+        ctx.setTransform(c, n, -n * q, c * q, x * dpr - n * h, y * dpr + c * h);
+        drawPetal(ctx, art().small[tone], size, 1);
       }
-      ctx.save();
-      ctx.globalAlpha = clamp01(alpha);
-      ctx.translate(x, y);
-      ctx.rotate(angle);
-      ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(flip)));
-      ctx.translate(0, size / 2);
-      drawPetal(ctx, art().petals[tone][tone % 2], size, 1);
-      ctx.restore();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 1;
     }
 
     /* --- Буквы кода --- */
     function collectLetters() {
       letters = [];
+      const cells = new Map();   // каждая буква рисуется один раз, дальше летает готовой картинкой
       const box = $("code");
       const style = getComputedStyle(box);
       ctx.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
@@ -2031,21 +2058,32 @@ const CONFIG = {
               const a = rand(0, TAU), d = rose.R * 0.45 * Math.sqrt(Math.random());
               to = [rose.x + Math.cos(a) * d, rose.y + Math.sin(a) * d];
             }
-            letters.push({ ch, color, x: r.left + r.width / 2, y: r.top + r.height / 2, to,
-              delay: rand(0, 420) + (r.top / H) * 260, a: rand(0, TAU), orbit: rand(0.45, 1), spin: rand(-5, 5),
-              font: style.fontSize + " " + style.fontFamily });
+            const key = ch + color;
+            if (!cells.has(key)) cells.set(key, { n: cells.size, ch, color });
+            letters.push({ n: cells.get(key).n, x: r.left + r.width / 2, y: r.top + r.height / 2, to,
+              delay: rand(0, 420) + (r.top / H) * 260, a: rand(0, TAU), orbit: rand(0.45, 1), spin: rand(-5, 5) });
           }
           offset = end;
         });
       });
+      cell = Math.ceil(parseFloat(style.fontSize) * 1.7);
+      const k = Math.max(1.5, dpr * 1.4);
+      cellPx = Math.ceil(cell * k);
+      glyphs = makeCanvas(cellPx * Math.max(1, cells.size), cellPx * 2);
+      const g = glyphs.getContext("2d");
+      g.font = parseFloat(style.fontSize) * k + "px " + style.fontFamily;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      cells.forEach((q) => [q.color, "#B4CCFF"].forEach((color, row) => {
+        g.fillStyle = color;
+        g.fillText(q.ch, (q.n + 0.5) * cellPx, (row + 0.5) * cellPx);
+      }));
     }
+    let glyphs = null, cell = 0, cellPx = 0;
     function drawLetters() {
       if (!letters.length) return;
       const A = art();
       const rx = Math.min(W * 0.44, 300), ry = rx * 0.62, cx = W / 2, cy = H * 0.42;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = letters[0].font;
       letters = letters.filter((l) => {
         const u = clamp01((T - l.delay) / FLY_MS);
         if (u >= 1) { if (Math.random() < 0.5) spark(l.to[0], l.to[1], 0.06, 1); return false; }
@@ -2059,15 +2097,12 @@ const CONFIG = {
           ctx.globalAlpha = 0.55 * lift;
           ctx.drawImage(land > 0.35 ? A.blue : A.gold, x - glowSize, y - glowSize, glowSize * 2, glowSize * 2);
         }
-        ctx.save();
+        const s = mix(1, 1.35, lift) * depth * mix(1, 0.5, land) * dpr, turn = l.spin * lift * (1 - land * 0.4);
+        const c = Math.cos(turn) * s, n = Math.sin(turn) * s;
         ctx.globalAlpha = 1 - clamp01((u - 0.86) / 0.14);
-        ctx.translate(x, y);
-        ctx.rotate(l.spin * lift * (1 - land * 0.4));
-        const s = mix(1, 1.35, lift) * depth * mix(1, 0.5, land);
-        ctx.scale(s, s);
-        ctx.fillStyle = land > 0.35 ? "#B4CCFF" : l.color;
-        ctx.fillText(l.ch, 0, 0);
-        ctx.restore();
+        ctx.setTransform(c, n, -n, c, x * dpr, y * dpr);
+        ctx.drawImage(glyphs, l.n * cellPx, land > 0.35 ? cellPx : 0, cellPx, cellPx, -cell / 2, -cell / 2, cell, cell);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         return true;
       });
       ctx.globalAlpha = 1;
@@ -2102,7 +2137,7 @@ const CONFIG = {
       }, yaw, pitch, T);
       const size = unit * (1 + hold * 0.1) * (1 - whirl * 0.18), bw = Math.min(W, size * 8.4), cy = H * 0.365;
       tick3 += 1;
-      const fresh = tick3 % (sharp < 1.5 ? 3 : 2) === 1;
+      const fresh = tick3 % (lite ? 4 : sharp < 1.5 ? 3 : 2) === 1;
       const shot = F.render(items, bw * dpr, H * dpr, size * dpr, bw * dpr / 2, cy * dpr, 5.2, fresh || calm() ? 2 : 1);
       if (!shot) { F = null; flora = null; layout(); return; }
       ctx.globalAlpha = alpha;
@@ -2370,7 +2405,7 @@ const CONFIG = {
 
     // Точки, по которым лепестки складываются в бабочку: рисуем правое крыло и заполняем его сеткой
     function wingPoints(count) {
-      const w = 220, h = 380, c = makeCanvas(w, h), g = c.getContext("2d");
+      const w = 220, h = 380, c = makeCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
       const k = Math.min(W * 0.47, H * 0.27, 330) / w;
       const top = new Path2D("M4 196C20 120 70 22 150 8c44-7 68 14 64 52-5 56-60 122-130 140-34 8-62 6-80 2z");
       const low = new Path2D("M4 200c40-4 100-2 134 30 34 32 38 78 14 106-14 16-30 12-34 30-4 14-18 12-24-4C76 318 24 270 4 214z");
@@ -2401,7 +2436,17 @@ const CONFIG = {
       mode = "weave";
       weaveT = 0;
       swapped = false; burst = false;
-      box = onPrepare();
+      if (prepared < 1) box = onPrepare();
+      if (prepared < 2) layTiles();
+      prepared = 0;
+    }
+    // Подготовка перехода идёт заранее по частям, чтобы на старте не было рывка
+    let prepared = 0;
+    function prepareWeave() {
+      if (prepared === 0 && T > doneAt - 900) { prepared = 1; box = onPrepare(); }
+      else if (prepared === 1 && T > doneAt - 450) { prepared = 2; layTiles(); }
+    }
+    function layTiles() {
       if (!rays) rays = raysSprite();
       const h = Math.min(box.h, H - box.y + 30), g = Math.max(26, Math.sqrt(box.w * h / 230));
       const far = Math.hypot(W, H) * 0.55;
@@ -2534,7 +2579,7 @@ const CONFIG = {
     const drawTiles = (front) => tiles.forEach((p) => {
       if (p.A <= 0.01 || (p.Z >= 0) !== front) return;
       flyingPetal(p.X, p.Y, p.S, p.R, p.P, p.A, p.t);
-      if (p.e > 0.05) p.more.forEach((m, i) => flyingPetal(p.X + m.dx, p.Y + m.dy, p.S, p.R + 2 + i * 2, p.P, p.A * p.e, p.t));
+      if (p.e > 0.05 && !lite) p.more.forEach((m, i) => flyingPetal(p.X + m.dx, p.Y + m.dy, p.S, p.R + 2 + i * 2, p.P, p.A * p.e, p.t));
     });
 
     function drawSky(t, cx, cy, big) {
@@ -2542,7 +2587,8 @@ const CONFIG = {
       const sky = phase(t, 800, 1500) * (1 - phase(t, FALL, 1600));
       const push = 1 + 0.5 * easeOut(phase(t, BURST, 2200));
       ctx.globalCompositeOperation = "lighter";
-      if (sky > 0) stars.forEach((s) => {
+      if (sky > 0) stars.forEach((s, i) => {
+        if (lite && i % 2) return;
         const a = s.a + t * 0.00005, x = cx + Math.cos(a) * s.r * push, y = cy + Math.sin(a) * s.r * push;
         spot(A.cream, x, y, s.s * 1.6, sky * (0.35 + 0.5 * Math.abs(Math.sin(t * 0.0013 + s.ph))));
       });
@@ -2564,7 +2610,7 @@ const CONFIG = {
         spot(A.gold, cx, cy, big * 0.55 * beat, heart * 0.6 * (1 - named));
         const beams = named * (1 - phase(t, BURST, 500));
         [1, -0.6].forEach((dir, i) => {
-          if (beams <= 0) return;
+          if (beams <= 0 || lite) return;
           const s = big * (3.1 - i * 0.5) * (0.7 + 0.3 * beams);
           ctx.save();
           ctx.translate(cx, cy); ctx.rotate(t * 0.00016 * dir + i);
@@ -2656,7 +2702,12 @@ const CONFIG = {
       if (!quill) return;
       const p = quill, t = performance.now() - p.from;
       while (p.i < p.ats.length - 1 && p.ats[p.i + 1] <= t) p.i += 1;
-      const r = p.nodes[p.i].getBoundingClientRect(), next = p.i < p.ats.length - 1 ? p.ats[p.i + 1] : p.total;
+      if (p.at !== p.i) {   // место слова меряем один раз, а не каждый кадр
+        const q = p.nodes[p.i].getBoundingClientRect();
+        p.at = p.i;
+        p.r = { left: q.left, width: q.width, height: q.height, top: q.top + scrollNow };
+      }
+      const r = { left: p.r.left, width: p.r.width, height: p.r.height, top: p.r.top - scrollNow }, next = p.i < p.ats.length - 1 ? p.ats[p.i + 1] : p.total;
       const tx = r.left + r.width * clamp01((t - p.ats[p.i]) / (next - p.ats[p.i])), ty = r.top + r.height * 0.55 + Math.sin(t * 0.016) * 4;
       if (p.x === null) { p.x = tx - 60; p.y = ty - 50; }
       const k = Math.min(1, dt * 0.022);
@@ -2681,13 +2732,13 @@ const CONFIG = {
       mode = "drift";
       tiles = []; roses = []; sprigs = [];
       flies.splice(2);
-      scrollWas = window.scrollY;
+      scrollWas = scrollNow;
       const count = Math.round(Math.min(30, 13 + W / 60));
       drift = Array.from({ length: count }, () => newDrift(true));
     }
     function drawDrift(dt) {
-      const scrolled = window.scrollY - scrollWas;
-      scrollWas = window.scrollY;
+      const scrolled = scrollNow - scrollWas;
+      scrollWas = scrollNow;
       const half = Math.min(W, 520) / 2 - 16;
       drift.forEach((p, i) => {
         const dx = p.x - pointer.x, dy = p.y - pointer.y, d = Math.hypot(dx, dy);
@@ -2715,14 +2766,22 @@ const CONFIG = {
     /* --- Цикл --- */
     function tick(now) {
       raf = requestAnimationFrame(tick);
-      const dt = Math.min(50, prev ? now - prev : 16);
+      // экран на 120 Гц и быстрее: рисуем через кадр, ровные 60–80 выглядят плавнее рваных 120
+      gap += (Math.min(50, seen ? now - seen : 16) - gap) * 0.1;
+      seen = now;
+      odd = !odd;
+      if (gap < 10.5 && odd) return;
+      const dt = Math.min(100, prev ? now - prev : 16);   // сцена не растягивается, даже если кадров мало
       prev = now;
       T += dt;
-      slow = Math.max(0, slow + (dt > 26 ? 1 : -1));
-      if (slow > 14 && sharp > 1) {
-        sharp -= 0.5;
+      slow = Math.max(0, slow + (dt > 40 ? 2 : dt > 26 ? 1 : -1));
+      if (slow > 14 && !lite) {   // не успеваем: сначала чуть меньше чёткости, потом меньше мелочей
         slow = 0;
-        resize();
+        if (sharp > 1 && (window.devicePixelRatio || 1) > 1) {
+          sharp = Math.min(sharp, window.devicePixelRatio) - 0.5;
+          if (sharp < 1) sharp = 1;
+          resize();
+        } else lite = true;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -2741,6 +2800,7 @@ const CONFIG = {
           const started = roses.some((r) => r.opening);
           if (T - lastTouch > (auto && started ? AUTO_NEXT_MS : AUTO_FIRST_MS)) { auto = true; openNext(); }
         }
+        if (doneAt) prepareWeave();
         if (doneAt && T > doneAt) startWeave();
       } else if (mode === "weave") {
         drawWeave(dt);
@@ -2756,7 +2816,7 @@ const CONFIG = {
         drawBits(dt);
       }
     }
-    let auto = false;
+    let auto = false, seen = 0;
 
     function drawStill() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2770,7 +2830,8 @@ const CONFIG = {
       mode = "bloom";
       onReady = handlers.ready; onDone = handlers.done; onPrepare = handlers.prepare; onCovered = handlers.covered;
       F = getFlora(); pull = 0; whirl = 0; quill = null; allAt = 0;
-      T = 0; prev = 0; glow = 0; doneAt = 0; ready = false; auto = false;
+      if (!F) { sharp = 1; lite = true; }
+      T = 0; prev = 0; seen = 0; glow = 0; prepared = 0; doneAt = 0; ready = false; auto = false;
       roses = []; bits = [];
       W = 0;
       resize();
@@ -2838,12 +2899,18 @@ const CONFIG = {
     window.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") leave(); else pointer.down = false; });
     window.addEventListener("touchend", leave, { passive: true });
     window.addEventListener("resize", resize);
+    window.addEventListener("scroll", () => { scrollNow = window.scrollY; }, { passive: true });
     canvas.addEventListener("wheel", (e) => e.preventDefault(), { passive: false });
     canvas.addEventListener("keydown", (e) => {
       if (mode === "bloom" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); auto = false; openNext(); }
     });
 
-    return { start, stop, release, fx, spark, glyph, fountain, pen };
+    // Тяжёлое готовим заранее, пока человек читает код, а не в начале анимации
+    function warm() {
+      [getFlora, art, () => { rays = rays || raysSprite(); wing = wing || wingSprite(); }].forEach((job, i) => setTimeout(job, 200 + i * 150));
+    }
+
+    return { start, stop, release, fx, spark, glyph, fountain, pen, warm };
   })();
 
   /* ---------- Розы на самой открытке ---------- */
@@ -2852,7 +2919,7 @@ const CONFIG = {
   // specs: [x, y, радиус, задержка] в пикселях холста
   function bloomMini(id, w, h, leaves, specs) {
     const canvas = $(id);
-    const scale = Math.min(3, (window.devicePixelRatio || 1));
+    const scale = Math.min(2, (window.devicePixelRatio || 1));
     canvas.width = w * scale;
     canvas.height = h * scale;
     canvas.style.width = w + "px";
