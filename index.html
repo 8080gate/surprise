@@ -1,0 +1,3581 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090D1F">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<title>Для тебя кое-что готово</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- media="print" + onload: медленный интернет не задержит появление страницы -->
+<link rel="stylesheet" media="print" onload="this.media='all'"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap">
+
+<!-- Конфетти. Если CDN недоступен, сработает встроенная запасная версия -->
+<script async src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+<style>
+  /* ---------- Токены ---------- */
+  :root {
+    /* Экран 1: полночь */
+    --night: #090D1F;
+    --editor: #111732;
+    --editor-bar: #182046;
+    --editor-line: rgba(94, 139, 242, 0.32);
+    --gold: #F9BE5C;
+    --ice: #B4CCFF;
+    --cream: #EEF2FF;
+    --royal: #5E8BF2;
+    --mist: #8C9ACB;
+    --gutter: #5A689C;
+    --err: #FF5A5F;                      /* ошибка в коде */
+    --ok: #A9C6FF;                       /* исправлено */
+
+    /* Экран 2: открытка */
+    --deep: #0B1028;
+    --paper: #151D42;
+    --paper-line: #2E3D7E;
+    --ink: #F3F6FF;
+    --text: #C6D0F0;
+
+    --sans: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, "Roboto Mono", monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* ---------- База ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html {
+    background: var(--night);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    transition: background-color 0.5s ease;
+  }
+  html.is-light { background: var(--deep); }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--cream);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html.is-light body { color: var(--text); }
+
+  h1, h2, p, ul, pre { margin: 0; padding: 0; }
+  ul { list-style: none; }
+
+  button {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+  .is-light button:focus-visible { outline-color: var(--gold); }
+
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Два фоновых слоя: светлый проявляется поверх тёмного */
+  .backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+  .backdrop--dark {
+    background:
+      radial-gradient(95% 50% at 50% 38%, rgba(58, 98, 220, 0.26), transparent 70%),
+      radial-gradient(70% 40% at 90% 100%, rgba(120, 80, 220, 0.12), transparent 70%),
+      var(--night);
+  }
+  .backdrop--light {
+    opacity: 0;
+    background:
+      radial-gradient(90% 45% at 85% 0%, rgba(74, 118, 240, 0.38), transparent 70%),
+      radial-gradient(80% 40% at 0% 85%, rgba(94, 74, 210, 0.22), transparent 70%),
+      linear-gradient(180deg, #0D1431 0%, #0B1028 55%, #080B1C 100%);
+    transition: opacity 0.5s ease;
+  }
+  .is-light .backdrop--light { opacity: 1; }
+
+  .screen {
+    width: 100%;
+    max-width: 520px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding:
+      calc(28px + env(safe-area-inset-top, 0px))
+      calc(16px + env(safe-area-inset-right, 0px))
+      calc(40px + env(safe-area-inset-bottom, 0px))
+      calc(16px + env(safe-area-inset-left, 0px));
+  }
+
+  /* ---------- Экран 1: редактор ---------- */
+  .screen--code {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 20px;
+  }
+
+  .editor {
+    background: var(--editor);
+    border: 1px solid var(--editor-line);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.3);
+  }
+
+  .editor__bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 8px 14px;
+    background: var(--editor-bar);
+    border-bottom: 1px solid rgba(94, 139, 242, 0.2);
+  }
+  .dots { display: flex; gap: 7px; flex: none; }
+  .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+  .dots i:nth-child(2) { background: var(--royal); }
+  .dots i:nth-child(3) { background: var(--ice); }
+
+  .editor__file {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--cream);
+  }
+  .code {
+    padding: 18px 14px 20px 8px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.8;
+    color: var(--cream);
+    font-variant-ligatures: none;
+    tab-size: 2;
+  }
+  .line { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; }
+  .line__no { text-align: right; color: var(--gutter); }
+  .line__text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* Ещё не напечатанный текст занимает место заранее, поэтому строки не прыгают */
+  .rest { visibility: hidden; }
+
+  .t-key  { color: #86AAFF; }
+  .t-name { color: var(--cream); }
+  .t-prop { color: var(--ice); }
+  .t-str  { color: #F7D9A0; }
+  .t-num  { color: var(--gold); font-weight: 500; }
+  .t-fn   { color: var(--ice); font-weight: 500; }
+  .t-punc { color: #7486C8; }
+
+  .cursor { position: relative; }
+  .cursor::after {
+    content: "";
+    position: absolute;
+    left: 1px;
+    top: 0.02em;
+    width: 2px;
+    height: 1.2em;
+    border-radius: 1px;
+    background: var(--gold);
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Панель сборки */
+  .build {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 0.35s var(--ease), opacity 0.25s ease;
+  }
+  .build.is-open { grid-template-rows: 1fr; opacity: 1; }
+  .build__clip { min-height: 0; overflow: hidden; }
+  .build__body {
+    padding: 14px;
+    background: var(--editor-bar);
+    border-top: 1px solid rgba(94, 139, 242, 0.24);
+  }
+  .build__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    min-height: 42px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .build__percent {
+    flex: none;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--gold);
+  }
+  .track {
+    height: 6px;
+    margin-top: 8px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: rgba(245, 239, 230, 0.1);
+  }
+  .track__fill {
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #2A51C9, #5E8BF2, #B4CCFF);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
+  /* Главная кнопка */
+  .run {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 60px;
+    padding: 12px 20px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #4470E6, #2547BC);
+    color: #FFFFFF;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 4px 0 #152C80,
+      0 14px 28px rgba(0, 0, 0, 0.35);
+    transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.25s ease;
+  }
+  .run::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 20px;
+    box-shadow: 0 0 36px 5px rgba(94, 139, 242, 0.75);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .run.is-ready::after { animation: glow 2.2s ease-in-out infinite; }
+  @keyframes glow { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.85; } }
+  .run:active:not(:disabled), .run:disabled {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 1px 0 #152C80,
+      0 6px 14px rgba(0, 0, 0, 0.35);
+  }
+  .run:disabled { opacity: 0.6; cursor: default; }
+  .run svg { width: 18px; height: 18px; flex: none; }
+
+  .hint { text-align: center; font-size: 14px; color: var(--mist); }
+
+  /* ---------- Вспышка между экранами ---------- */
+  .flash {
+    position: fixed;
+    left: var(--fx, 50%);
+    top: var(--fy, 70%);
+    z-index: 50;
+    width: 250vmax;
+    height: 250vmax;
+    margin: -125vmax 0 0 -125vmax;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0);
+    background: radial-gradient(circle, #EEF2FF 0%, #B4CCFF 22%, #5E8BF2 48%, #1B3597 100%);
+  }
+  .flash.is-in  { animation: flash-in 0.3s cubic-bezier(0.5, 0, 0.75, 0.6) forwards; }
+  .flash.is-out { animation: flash-out 0.3s ease-out forwards; }
+  @keyframes flash-in  { from { opacity: 0.9; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
+  @keyframes flash-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1); } }
+
+  /* ---------- Окно с ошибкой ---------- */
+  .build.is-failed .track__fill { background: var(--err); }
+  .build.is-failed .build__percent { color: var(--err); }
+  .build.is-failed .build__body { animation: jolt 0.4s linear; }
+  @keyframes jolt {
+    0%, 100% { transform: none; }
+    15% { transform: translateX(-9px); } 35% { transform: translateX(8px); }
+    55% { transform: translateX(-6px); } 75% { transform: translateX(4px); }
+  }
+
+  .crash { position: fixed; inset: 0; z-index: 45; overflow: hidden; display: grid; place-items: center; padding: 20px; }
+  .crash__shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(4, 6, 18, 0.66);
+    animation: appear 0.3s ease;
+    transition: opacity 0.5s ease;
+  }
+  @keyframes appear { from { opacity: 0; } }
+  .crash__stack { position: relative; width: min(336px, 100%); margin-top: 96px; }
+
+  .win {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #1B2350;
+    border: 1px solid #3A4A92;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    color: var(--cream);
+  }
+  .win__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    padding: 0 14px;
+    background: #C22535;
+    font-size: 14px;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+  .win__bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .win__bar svg { flex: none; width: 14px; height: 14px; }
+  .win__close { display: grid; place-items: center; width: 48px; height: 48px; margin-right: -14px; flex: none; color: inherit; }
+  .win__close:focus-visible { outline: 2px solid #FFFFFF; outline-offset: -8px; }
+  .win__body { padding: 22px 20px 24px; }
+  .win__title { font-size: 23px; font-weight: 800; line-height: 1.22; letter-spacing: -0.02em; text-wrap: balance; }
+  .win__text { margin-top: 10px; font-size: 16px; line-height: 1.5; color: #C6D0F0; }
+  .win .fix { width: 100%; margin-top: 20px; }
+
+  /* Окно плюхается сверху, потом из-за него выглядывает отвертка в колпаке */
+  .win--main { z-index: 1; animation: win-in 0.8s cubic-bezier(0.3, 0, 0.5, 1) backwards; }
+  @keyframes win-in {
+    from { transform: translateY(-110vh) rotate(-10deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+    45% { transform: translateY(0) scale(1.07, 0.86); }
+    64% { transform: translateY(-26px) rotate(1.6deg) scale(0.98, 1.03); }
+    82% { transform: translateY(0) scale(1.03, 0.96); }
+  }
+  .driver { width: 84px; height: 210px; }
+  .driver svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .crash .driver {
+    position: absolute;
+    left: 50%;
+    top: -119px;
+    margin-left: -42px;
+    transform-origin: 50% 90%;
+    transition: transform 0.45s cubic-bezier(0.2, 1.7, 0.4, 1);
+    animation: peek 1.5s 1s linear backwards;
+  }
+  @keyframes peek {
+    0% { opacity: 0; transform: translateY(128px); }
+    1% { opacity: 1; transform: translateY(128px); }
+    22%, 48% { transform: translateY(66px) rotate(-3deg); animation-timing-function: cubic-bezier(0.2, 1.8, 0.4, 1); }
+    82%, 100% { transform: none; }
+  }
+  .crash .driver.is-free { animation: driver-off 1.15s 0.15s linear both; }
+  @keyframes driver-off {   /* прыжок от радости, сальто и вниз за край */
+    0% { transform: none; animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1); }
+    12% { transform: translateY(16px) scale(1.12, 0.84); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+    48% { transform: translate(24px, -150px) rotate(190deg); animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.6); }
+    100% { transform: translate(70px, 115vh) rotate(560deg); }
+  }
+  .driver .hat { transform-origin: 40px 46px; animation: hat 2.6s ease-in-out infinite; }
+  @keyframes hat { 0%, 100% { transform: rotate(7deg); } 50% { transform: rotate(12deg) translateY(-1px); } }
+  .driver .look { animation: look 5s 2.4s infinite; }
+  @keyframes look { 0%, 30% { transform: translate(0, 2.5px); } 34%, 52% { transform: translate(-3px, 0.5px); } 56%, 76% { transform: translate(3px, 0.5px); } 80%, 100% { transform: translate(0, 2.5px); } }
+  .driver .eyes { transform-origin: 40px 76px; animation: blink-eye 3.4s 1.5s infinite; }
+  @keyframes blink-eye { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(0.08); } }
+  .driver .tear { animation: tear 2.8s 2.6s ease-in infinite backwards; }
+  @keyframes tear { 0% { opacity: 0; transform: scale(0.3); } 18% { opacity: 1; transform: none; } 62% { opacity: 1; transform: translateY(24px); } 72%, 100% { opacity: 0; transform: translateY(34px); } }
+  .driver .joy { display: none; }
+  .driver.is-happy .joy { display: inline; }
+  .driver.is-happy .sad { display: none; }
+
+  .crash.is-out .crash__shade { opacity: 0; }
+  .crash.is-out .win {
+    transform: translate(var(--fall-x, 0), 115vh) rotate(var(--fall-r, 9deg));
+    transition: transform 0.75s cubic-bezier(0.5, -0.35, 0.85, 0.6) calc(var(--fall-n, 0) * 60ms);
+  }
+
+  .fix {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 12px 30px;
+    border-radius: 16px;
+    background: #FFF6EA;
+    color: #7A0A15;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    box-shadow: 0 5px 0 #5C0710, 0 18px 34px rgba(40, 0, 5, 0.4);
+    transition: transform 0.12s ease;
+  }
+  .fix:active { transform: translateY(3px); }
+  .fix:focus-visible { outline-color: #FFFFFF; }
+  .fix svg { width: 20px; height: 20px; flex: none; }
+  .fix--flying { position: fixed; z-index: 70; margin: 0; pointer-events: none; }
+
+  /* ---------- Починка кода ---------- */
+  .code { position: relative; }
+  .line { position: relative; }
+  .line::before {
+    content: "";
+    position: absolute;
+    inset: 0 -14px 0 -8px;
+    background: linear-gradient(90deg, rgba(255, 90, 95, 0.26), rgba(255, 90, 95, 0.05));
+    box-shadow: inset 3px 0 var(--err);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.4s var(--ease), opacity 0.5s ease;
+  }
+  .line > * { position: relative; }
+  .line.is-bug::before { transform: scaleX(1); }
+  .line.is-bug .line__no { color: var(--err); }
+  .line.is-fixed::before { opacity: 0; transform: scaleX(1); }
+  .line.is-fixed .line__no { color: var(--ok); font-weight: 500; }
+  .is-bug .t-bad {
+    color: #FF8A8A;
+    text-decoration: underline wavy var(--err) 1.5px;
+    text-underline-offset: 4px;
+  }
+  /* Кот за редактором: голова выглядывает, лапа тянется через край */
+  .kitty { position: fixed; z-index: 62; left: 0; top: 0; pointer-events: none; }
+  .kitty__box { position: absolute; left: 0; bottom: 0; width: 132px; height: 104px; overflow: hidden; }
+  .kitty__head { display: block; width: 132px; height: 104px; transform: translateY(104px); transition: transform 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); }
+  .kitty.is-up .kitty__head { transform: translateY(6px); }
+  .kitty.is-peek .kitty__head { transform: translateY(58px); }
+  .kitty__pupils { transition: transform 0.22s ease-out; }
+  .kitty__lids { opacity: 0; }
+  .kitty.is-blink .kitty__lids { opacity: 1; }
+  .kitty__reach { position: absolute; left: 0; top: 0; width: 1px; height: 1px; clip-path: inset(0 -100vw -200vh -100vw); }
+  .kitty__arm { position: absolute; left: -29px; top: 0; width: 58px; height: 620px; transform-origin: 29px 0; }
+  .word-pop { display: inline-block; white-space: nowrap; }
+  .knocked { visibility: hidden; }
+  .word-pop i { display: inline-block; font-style: normal; animation: letter-pop 0.42s calc(var(--n) * 30ms) cubic-bezier(0.2, 1.9, 0.4, 1) backwards; }
+  @keyframes letter-pop { from { opacity: 0; transform: translateY(0.9em) rotate(-25deg) scale(0.4); } }
+  .line.is-fixed .line__no { animation: tick 0.4s cubic-bezier(0.2, 2, 0.4, 1); display: inline-block; }
+  @keyframes tick { from { transform: scale(0) rotate(-60deg); } }
+  .run.is-back { animation: pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1); }
+  @keyframes pop { 0% { transform: scale(0.9); } 45% { transform: scale(1.045); } }
+  .stage.is-fx { z-index: 60; }
+
+  /* ---------- Сцена с букетом ---------- */
+  .stage { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; outline: none; }
+  .stage.is-active { pointer-events: auto; touch-action: none; cursor: pointer; }
+  .stage.is-active:focus-visible { outline: 2px solid var(--gold); outline-offset: -4px; }
+  html.is-blooming, html.is-blooming body { overflow: hidden; }
+
+  .screen--code.is-leaving .code { visibility: hidden; }
+  .screen--code.is-leaving .editor,
+  .screen--code.is-leaving .run,
+  .screen--code.is-leaving .hint {
+    opacity: 0;
+    transform: translateY(26px) scale(0.95);
+    transition: opacity 0.6s ease, transform 0.8s ease;
+  }
+  .bloom-hint {
+    position: fixed;
+    left: 16px; right: 16px;
+    bottom: calc(5vh + env(safe-area-inset-bottom, 0px));
+    z-index: 41;
+    pointer-events: none;
+    text-align: center;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--cream);
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 0.6s ease, transform 0.6s var(--ease);
+  }
+  .bloom-hint.is-on { opacity: 1; transform: none; }
+
+  /* ---------- Экран 2: открытка ---------- */
+  .is-veiled, .is-veiled * { visibility: hidden !important; animation: none !important; }
+  .card { animation: born 1.6s ease-out; }
+  @keyframes born { 0% { border-color: #B4CCFF; box-shadow: 0 0 0 2px rgba(180, 204, 255, 0.8), 0 0 90px rgba(94, 139, 242, 0.9); } }
+
+  .rise { animation: rise 0.8s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 90ms + 300ms); }
+
+  .reveal {
+    opacity: 0;
+    transform: perspective(900px) translateY(70px) rotateX(-42deg) scale(0.9);
+    transform-origin: 50% 0;
+    transition: opacity 0.6s ease var(--base, 0ms), transform 1.2s var(--ease) var(--base, 0ms);
+  }
+  .reveal.is-in { opacity: 1; transform: perspective(900px); }
+
+  .word, .letter, .w { display: inline-block; }
+  .word { white-space: nowrap; }
+  .letter { animation: gather 0.95s cubic-bezier(0.2, 1.15, 0.35, 1) calc(var(--n) * 48ms + 1100ms) backwards, glint 1s calc(var(--n) * 48ms + 3300ms) ease-in-out; }
+  @keyframes glint {   /* волна света по собранному заголовку */
+    45% { color: #FFD98F; transform: translateY(-7px); text-shadow: 0 0 22px rgba(249, 190, 92, 0.85); }
+  }
+  @keyframes gather {   /* буквы прилетают со стороны зрителя */
+    from { opacity: 0; color: #F9BE5C; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)) scale(3.2); }
+    40% { opacity: 1; }
+    70% { color: #FFD98F; text-shadow: 0 0 26px rgba(249, 190, 92, 0.9); }
+  }
+  .w { opacity: 0; }
+  .w.is-lit { opacity: 1; animation: ignite 1.1s var(--ease); }
+  @keyframes ignite {
+    from { opacity: 0; color: #FFF3D6; transform: translateY(16px) scale(1.25); text-shadow: 0 0 20px rgba(249, 190, 92, 1); }
+    45% { opacity: 1; color: #F9BE5C; text-shadow: 0 0 14px rgba(249, 190, 92, 0.7); }
+  }
+
+  .corner { position: absolute; pointer-events: none; }
+  .corner--top { left: -14px; top: -24px; }
+  .corner--bottom { right: -14px; bottom: -44px; }
+  .cat { position: relative; width: 208px; margin: 44px auto 24px; transform: rotate(-3deg); animation: cat-in 0.8s 0.25s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+  .is-waiting .cat { visibility: hidden; animation: none; }
+  .is-waiting .cat__hat { animation: none; }
+  .cat img { display: block; width: 208px; height: 208px; object-fit: cover; border: 7px solid var(--cream); border-radius: 16px; box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45); }
+  .cat__hat { position: absolute; left: 66px; top: -27px; width: 66px; height: 82px; transform: rotate(-6deg); animation: hat-drop 0.75s 1.05s cubic-bezier(0.5, 0, 0.8, 0.6) backwards; }
+  @keyframes cat-in { from { opacity: 0; transform: rotate(14deg) scale(0.3); } }
+  @keyframes hat-drop {
+    from { opacity: 0; transform: translateY(-190px) rotate(70deg); }
+    20% { opacity: 1; }
+    65% { transform: translateY(5px) rotate(-10deg) scale(1.1, 0.82); animation-timing-function: ease-out; }
+    82% { transform: translateY(-9px) rotate(-3deg) scale(0.97, 1.05); }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(22px); } }
+
+  .card {
+    position: relative;
+    margin-top: 14px;
+    padding: 22px 22px 84px;
+    background: var(--paper);
+    border: 1px solid var(--paper-line);
+    border-radius: 20px;
+    box-shadow:
+      0 1px 0 rgba(180, 204, 255, 0.16) inset,
+      0 2px 6px rgba(0, 0, 0, 0.25),
+      0 24px 60px rgba(2, 4, 16, 0.6);
+  }
+  .card__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .badge {
+    align-self: flex-end;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: var(--gold);
+    color: #1B1540;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.4;
+    letter-spacing: 0.05em;
+  }
+  .stamp { flex: none; width: 72px; height: 88px; transform: rotate(4deg); animation: stamp 0.6s 1s cubic-bezier(0.5, 0, 0.3, 1.4) backwards; }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-24deg) scale(3); } 60% { opacity: 1; } }   /* марку припечатывают */
+  .stamp__flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flame 2.6s ease-in-out infinite; }
+  @keyframes flame {
+    0%, 100% { transform: scale(1) rotate(0); }
+    35% { transform: scale(0.94, 1.08) rotate(-3deg); }
+    70% { transform: scale(1.04, 0.95) rotate(3deg); }
+  }
+
+  .title {
+    margin-top: 14px;
+    font-size: clamp(31px, 9.4vw, 42px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+    color: var(--ink);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    outline: none;
+  }
+  .text { margin-top: 18px; font-size: 16.5px; line-height: 1.68; text-wrap: pretty; }
+  .text p + p { margin-top: 14px; }
+
+  /* Бонусы */
+  .bonuses { margin-top: 64px; }
+  .bonuses__title {
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+  .counter {
+    margin-top: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+  }
+  .bonuses__list { display: grid; gap: 12px; margin-top: 18px; }
+
+  /* 3D-переворот: обе стороны лежат в одной ячейке grid,
+     высота карточки равна самой высокой из них, текст не обрезается */
+  .flip {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    text-align: left;
+    border-radius: 18px;
+    -webkit-perspective: 1200px;
+    perspective: 1200px;
+    transition: transform 0.15s ease;
+  }
+  .flip:active:not(.is-open) { transform: scale(0.975); }
+  .flip.is-open { cursor: default; }
+  .flip-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    -webkit-transform-style: preserve-3d;
+    transform-style: preserve-3d;
+    transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .flip.is-open .flip-inner { transform: rotateY(180deg); }
+
+  .flip-front, .flip-back {
+    grid-area: 1 / 1;
+    min-width: 0;
+    padding: 18px;
+    border-radius: 18px;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    overflow-wrap: break-word;
+  }
+  .flip-front {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    transform: rotateY(0deg);
+    background: var(--cover);
+    color: var(--on-cover);
+    box-shadow: 0 10px 24px rgba(2, 4, 16, 0.45);
+  }
+  .flip-back {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    transform: rotateY(180deg);
+    background: var(--paper);
+    border: 1.5px solid var(--edge);
+    box-shadow: 0 10px 24px rgba(2, 4, 16, 0.4);
+  }
+
+  /* Три разные обложки, роза, лёд и золото банта */
+  .bonus:nth-child(3n+1) { --cover: linear-gradient(135deg, #3F6BE0, #2342B0); --on-cover: #FFFFFF; --edge: #5E8BF2; }
+  .bonus:nth-child(3n+2) { --cover: linear-gradient(135deg, #D5E2FF, #A3BEFA); --on-cover: #101A4A; --edge: #B4CCFF; }
+  .bonus:nth-child(3n)   { --cover: linear-gradient(135deg, #FBD07F, #F0A93C); --on-cover: #2A1A05; --edge: #F9BE5C; }
+
+  .flip-front { position: relative; overflow: hidden; }
+  .flip-front::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%);
+    transform: translateX(-110%);
+  }
+  .is-in .flip-front::after { animation: sheen 5.5s 0.9s ease-in-out infinite; }
+  @keyframes sheen { 0% { transform: translateX(-110%); } 26%, 100% { transform: translateX(110%); } }
+
+  .flip__icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+  }
+  .flip__icon svg { width: 26px; height: 26px; }
+  .flip__label { min-width: 0; display: block; }
+  .flip__tag, .flip__name, .flip__tap, .flip__head, .flip__text { display: block; }
+  .flip__tag { font-size: 13px; font-weight: 700; line-height: 1.4; }
+  .flip__name {
+    margin-top: 2px;
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+  .flip__tap { margin-top: 8px; font-size: 14px; font-weight: 500; line-height: 1.4; }
+  .flip__head {
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .flip__text { white-space: pre-line; margin-top: 6px; font-size: 15.5px; line-height: 1.55; color: var(--text); }
+
+  /* Финал */
+  .finale {
+    margin-top: 28px;
+    padding: 30px 20px 22px;
+    border-radius: 20px;
+    text-align: center;
+    background: radial-gradient(75% 90% at 50% 20%, rgba(74, 118, 240, 0.5), rgba(74, 118, 240, 0) 100%);
+    animation: finale 0.9s var(--ease) backwards;
+  }
+  @keyframes finale { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
+  .signature {
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+  .finale__stroke { display: block; width: 150px; height: 14px; margin: 10px auto 0; }
+  .finale__stroke path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.9s ease-out; }
+  .is-signed .finale__stroke path { stroke-dashoffset: 0; }
+  .finale .again { opacity: 0; transform: translateY(14px); }
+  .finale.is-signed .again { opacity: 1; transform: none; transition: opacity 0.6s 0.7s, transform 0.7s 0.7s var(--ease); }
+
+  .again {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 50px;
+    margin-top: 24px;
+    padding: 10px 18px;
+    border: 1.5px solid #4C64B8;
+    border-radius: 14px;
+    background: var(--paper);
+    color: #DCE6FF;
+    font-size: 16px;
+    font-weight: 700;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+  }
+  .again:active { transform: scale(0.97); background: #1E2958; }
+  .again svg { width: 18px; height: 18px; flex: none; }
+
+  /* Запасное конфетти */
+  .spark { position: fixed; z-index: 100; pointer-events: none; border-radius: 2px; }
+
+  @media (min-width: 480px) {
+    .code { font-size: 15px; padding-left: 12px; }
+    .card { padding: 30px 32px 84px; }
+    .flip-front, .flip-back { padding: 22px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+    }
+    .run.is-ready::after { animation: none; opacity: 0.4; }
+  }
+</style>
+</head>
+<body>
+
+<div class="backdrop backdrop--dark" aria-hidden="true"></div>
+<div class="backdrop backdrop--light" aria-hidden="true"></div>
+
+<!-- ЭКРАН 1: редактор кода -->
+<main class="screen screen--code" id="screenCode">
+  <section class="editor" aria-label="Редактор кода">
+    <header class="editor__bar">
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="editor__file" id="fileName"></span>
+    </header>
+
+    <p class="sr-only" id="codePlain"></p>
+    <div class="code" id="code" aria-hidden="true"></div>
+
+    <div class="build" id="build" aria-hidden="true">
+      <div class="build__clip">
+        <div class="build__body">
+          <div class="build__row">
+            <span id="buildStep" aria-live="polite"></span>
+            <span class="build__percent" id="buildPercent">0%</span>
+          </div>
+          <div class="track" id="track" role="progressbar" aria-label="Сборка"
+               aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="track__fill" id="trackFill"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <button class="run" id="runBtn" type="button">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.3v15.4a1.3 1.3 0 0 0 2 1.1l12-7.7a1.3 1.3 0 0 0 0-2.2L9 3.2a1.3 1.3 0 0 0-2 1.1Z"/></svg>
+    <span id="runLabel"></span>
+  </button>
+  <p class="hint" id="hint"></p>
+</main>
+
+<!-- ЭКРАН 2: открытка -->
+<main class="screen screen--card" id="screenCard" hidden>
+  <article class="card">
+    <canvas class="corner corner--top" id="cornerTop" aria-hidden="true"></canvas>
+    <canvas class="corner corner--bottom" id="cornerBottom" aria-hidden="true"></canvas>
+    <div class="card__top">
+      <span class="badge rise" id="badge" style="--i:9"></span>
+      <!-- Почтовая марка со свечой -->
+      <svg class="stamp" viewBox="0 0 72 88" aria-hidden="true">
+        <rect x="4" y="4" width="64" height="80" fill="#F6B13A"/>
+        <rect x="9" y="9" width="54" height="70" fill="#FFF3DA"/>
+        <circle cx="36" cy="33" r="17" fill="#FDE1A0"/>
+        <path class="stamp__flame" d="M36 20c5 6 7 9 7 13a7 7 0 0 1-14 0c0-4 2-7 7-13Z" fill="#C85A32"/>
+        <path d="M36 40v5" stroke="#261F1B" stroke-width="1.8" stroke-linecap="round"/>
+        <rect x="31" y="45" width="10" height="21" rx="1.5" fill="#D97706"/>
+        <path d="M31 53l10-5M31 61l10-5" stroke="#FFF3DA" stroke-width="2.2"/>
+        <path d="M18 66h36v13H18z" fill="#261F1B"/>
+        <path d="M18 69c3 4 6 4 9 0 3 4 6 4 9 0 3 4 6 4 9 0 3 4 6 4 9 0v-3H18z" fill="#FDBA74"/>
+        <rect x="4" y="4" width="64" height="80" fill="none" stroke="#151D42" stroke-width="4.6"
+              stroke-linecap="round" stroke-dasharray="0 8"/>
+      </svg>
+    </div>
+    <h1 class="title" id="title" tabindex="-1"></h1>
+    <div class="text" id="text"></div>
+  </article>
+
+  <section class="bonuses" aria-labelledby="bonusesTitle">
+    <h2 class="bonuses__title" id="bonusesTitle"></h2>
+    <p class="counter reveal" id="counter" aria-live="polite"></p>
+    <ul class="bonuses__list" id="bonusList"></ul>
+  </section>
+
+  <footer class="finale" id="finale" hidden>
+    <!-- Фото кота: Arria Belli, Wikimedia Commons, лицензия CC BY-SA 3.0 (уменьшено).
+         https://commons.wikimedia.org/wiki/File:Cat_tongue_teeth_yawn_(2006;_cropped_2026).jpg -->
+    <div class="cat" id="cat">
+      <img id="catPhoto" width="208" height="208" alt="Кот хохочет во всю пасть" title="Фото: Arria Belli, CC BY-SA 3.0" src="data:image/jpeg;base64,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">
+      <svg class="cat__hat" viewBox="16 0 48 54" aria-hidden="true"><path d="M40 6 60 47Q40 54 20 47Z" fill="#4A76F0"/><path d="M34 18.5 46.5 19.5 49.5 26 30.5 25.5ZM26.5 34 53.5 33 57 40.5 23.5 41.5Z" fill="#F9BE5C"/><circle cx="40" cy="6" r="6" fill="#EEF2FF"/></svg>
+    </div>
+    <p class="signature" id="signature"></p>
+    <svg class="finale__stroke" viewBox="0 0 150 14" fill="none" aria-hidden="true">
+      <path pathLength="1" d="M3 9C28 3 52 3 74 7s46 5 73-3" stroke="#F9BE5C" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <button class="again" id="againBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5"/><path d="M20 3.5v5h-5"/></svg>
+      <span id="againLabel"></span>
+    </button>
+  </footer>
+</main>
+
+<!-- Окно с ошибкой -->
+<div class="crash" id="crash" role="alertdialog" aria-modal="true" aria-labelledby="crashTitle" aria-describedby="crashText" hidden>
+  <div class="crash__shade"></div>
+  <div class="crash__stack" id="crashStack">
+    <div class="driver" id="driver" aria-hidden="true">
+      <svg viewBox="0 0 80 200">
+        <path d="M35 130h10v56l4 6v8H31v-8l4-6z" fill="#B9C4DE"/><path d="M41 130h4v56l4 6v8h-8z" fill="#8995B8"/>
+        <rect x="27" y="120" width="26" height="13" rx="4" fill="#A8741E"/>
+        <rect x="15" y="40" width="50" height="84" rx="17" fill="#F9BE5C"/>
+        <path d="M48 40a17 17 0 0 1 17 17v50a17 17 0 0 1-17 17c6-20 6-64 0-84z" fill="#E09D36"/>
+        <path d="M27 104v13M40 106v13M53 104v13" stroke="#B97F22" stroke-width="4" stroke-linecap="round"/>
+        <g class="eyes"><ellipse cx="29" cy="71" rx="8.5" ry="10" fill="#fff"/><ellipse cx="51" cy="71" rx="8.5" ry="10" fill="#fff"/>
+          <g class="look"><circle cx="29" cy="72" r="4.4" fill="#1A1430"/><circle cx="51" cy="72" r="4.4" fill="#1A1430"/></g></g>
+        <g class="sad"><path d="M19 59l13-5M61 59l-13-5" stroke="#7A4E0C" stroke-width="3.4" stroke-linecap="round"/><path d="M32 95q8-8 16 0" fill="none" stroke="#7A4E0C" stroke-width="3.4" stroke-linecap="round"/><path class="tear" d="M57 79c4 5 5 7 5 9a5 5 0 0 1-10 0c0-2 1-4 5-9z" fill="#6FA2FF"/></g>
+        <g class="joy"><path d="M20 55q8-6 14-1M46 54q8-5 14 1" fill="none" stroke="#7A4E0C" stroke-width="3.4" stroke-linecap="round"/><path d="M30 87h20q-1 12-10 12T30 87z" fill="#7A2A1C"/></g>
+        <g class="hat"><path d="M40 6 60 47Q40 54 20 47Z" fill="#4A76F0"/><path d="M34 18.5 46.5 19.5 49.5 26 30.5 25.5ZM26.5 34 53.5 33 57 40.5 23.5 41.5Z" fill="#F9BE5C"/><circle cx="40" cy="6" r="6" fill="#EEF2FF"/></g>
+      </svg>
+    </div>
+    <div class="win win--main" id="crashWin">
+      <div class="win__bar">
+        <span id="crashBar"></span>
+        <button class="win__close" id="crashClose" type="button" aria-label="Закрыть">
+          <svg viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12"/></svg>
+        </button>
+      </div>
+      <div class="win__body">
+        <h2 class="win__title" id="crashTitle"></h2>
+        <p class="win__text" id="crashText"></p>
+        <button class="fix" id="fixBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg>
+      <span id="fixLabel"></span>
+    </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Холст: букет, волна лепестков и живой фон -->
+<canvas class="stage" id="stage" tabindex="-1" role="img"></canvas>
+<p class="bloom-hint" id="bloomHint" aria-live="polite"></p>
+
+<div class="flash" id="flash" aria-hidden="true"></div>
+
+<script>
+/* ╔══════════════════════════════════════════════════════════════╗
+   ║  НАСТРОЙКИ: ВСЕ ТЕКСТЫ МЕНЯЮТСЯ ТОЛЬКО ЗДЕСЬ                 ║
+   ║                                                              ║
+   ║  1. Меняй текст только между кавычками "вот тут".            ║
+   ║  2. Не удаляй сами кавычки и запятые в конце строк.          ║
+   ║  3. Внутри текста используй кавычки-ёлочки: «так».           ║
+   ║  4. Слово {name} само заменится на имя из первой строки.     ║
+   ╚══════════════════════════════════════════════════════════════╝ */
+const CONFIG = {
+
+  // Имя: появится и в коде, и в заголовке открытки
+  name: "Карина",
+
+  // Название файла в шапке редактора
+  editorFileName: "happy_birthday.js",
+
+  // Значения в коде на первом экране (лучше коротко, до 16 символов)
+  code: {
+    today: "День рождения",
+    mood: "На максимум",
+    boringDays: 0,
+    wishes: "Исполнить все",
+    goodVibes: "Безлимит"
+  },
+
+  // Ошибки, с которыми код пишется в первый раз. Потом они меняются на значения выше.
+  // Чтобы убрать сцену с ошибкой совсем, оставь пустые скобки: bugs: {}
+  // star это строка с именем: после починки там появится имя из самого верха
+  bugs: {
+    today: "день отвертки",
+    star: "не придумал",
+    mood: "Плохой",
+    boringDays: 365,
+    wishes: "Как-нибудь потом"
+  },
+
+  // Три фразы, которые сменяются во время загрузки (проценты идут рядом сами)
+  compileSteps: [
+    "Проверяем запасы хорошего настроения...",
+    "Подключаем удачу и лучшие моменты...",
+    "Собираем поздравление..."
+  ],
+
+  // Небольшой бейдж над заголовком открытки
+  badgeText: "Хеппи бездей?!?!?!",
+
+  // Заголовок открытки
+  greetingTitle: "оніт ті старееш??? с днем рождения!!!",
+
+  // Текст поздравления: каждый абзац в своих кавычках, между ними запятая
+  greetingParagraphs: [
+    "обычно нормальные люди делают письмо ,пишут туда чет, и так далее, но не я (мне было лень искать ручку)",
+    "поздравляю тебя с днем рождения, надеюсь этот год будет для тебя самым крутым самым лучшим ваще чтоб все было заебись у тебя там и так далее",
+    "празднуй мощно сильно только не бухай много а то вредно"
+  ],
+
+  // Заголовок над карточками
+  bonusesTitle: "Вот твои бонусы (точно не от меня) на этот год:",
+
+  // Карточки: tag и frontTitle видны сразу, backTitle и backText после нажатия.
+  // Значок \n внутри текста переносит его на новую строку
+  bonuses: [
+    {
+      tag: "Бонус #1",
+      frontTitle: "Ради нашего же блага",
+      backTitle: "Тебе так будет лучше (надеюсь)",
+      backText: "Надеюсь ты забудешь всю переписку со мной из 2024 и в целом желательно все что связано с лагерем 2024 (опционально). И я специально пишу с пробелами!!!!!!!!!!!!!!!!!!!!!"
+    },
+    {
+      tag: "Бонус #2",
+      frontTitle: "Хз как назвать",
+      backTitle: "Безлимит в зале",
+      backText: "ты точно пойдешь в этом году в зал\nточно, наверное.."
+    },
+    {
+      tag: "Бонус #3",
+      frontTitle: "для того самого (какого-то) плана",
+      backTitle: "Никаких отказов (от чего хз)",
+      backText: "то что ты планировала до этого исполниться в этом году, ну как исполниться, ты сделаешь то что хотела, No doubt."
+    }
+  ],
+
+  // Подпись, появится после открытия всех карточек
+  signature: "С днем рождения от dsk",
+
+  // Кот над подписью. Чтобы поставить своего, положи фото рядом с index.html
+  // и впиши имя файла, например "cat.jpg". Пусто: останется встроенный кот
+  catPhoto: "",
+
+  // Кнопки и мелкие подписи
+  ui: {
+    pageTitle: "Для тебя кое-что готово",
+    runButton: "Запустить код",
+    runHint: "Программировать не нужно, только нажать",
+    failStep: "Что-то пошло не так...",
+    errorTitle: "Ошибка: сегодня не день отвертки",
+    errorText: "А она уже надела колпак. Неловко вышло.",
+    errorDodge: ["Не закроюсь", "Щекотно же", "Чинить кто будет?"],   // если нажимать на крестик
+    fixButton: "Исправить код",
+    runHintFixed: "Вот теперь точно сработает",
+    bloomHint: "Коснись бутонов",
+    bloomDone: "А теперь письмо",
+    tapHint: "Нажми, чтобы открыть",
+    counter: "Открыто: {open} из {total}",
+    restartButton: "Запустить код ещё раз"
+  }
+};
+/* ═════════════ КОНЕЦ НАСТРОЕК. Ниже можно ничего не трогать ═════════════ */
+
+
+(function () {
+  "use strict";
+
+  const TYPING_MS = 3500;
+  const BUILD_MS = 1900;
+  const FLASH_MS = 300;   // половина перехода: 300 мс вспышка + 300 мс раскрытие
+  const COLORS = ["#5E8BF2", "#B4CCFF", "#F9BE5C", "#EEF2FF", "#3F6BE0"];
+
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const calm = () => motionQuery.matches;
+  const fill = (text) => String(text).split("{name}").join(CONFIG.name);
+
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  /* ---------- Таймеры, которые можно разом отменить при перезапуске ---------- */
+  let timers = [];
+  let frame = 0;
+  const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
+  const stopAll = () => {
+    timers.forEach(clearTimeout);
+    timers = [];
+    cancelAnimationFrame(frame);
+  };
+
+  /* ---------- Код первого экрана, заранее разбитый на сегменты ---------- */
+  const BUGS = CONFIG.bugs || {};
+  const VALUES = Object.assign({}, CONFIG.code, { star: CONFIG.name });   // правильные значения
+  let broken = Object.keys(BUGS).some((key) => key in VALUES);   // только при первом запуске
+  const seg = (text, className) => ({ text: String(text), className });
+
+  function buildLines() {
+    const show = (value) => (typeof value === "number" ? String(value) : '"' + value + '"');
+    const valueOf = (key) => {
+      const value = VALUES[key], bad = broken && key in BUGS;
+      const token = seg(show(bad ? BUGS[key] : value), typeof value === "number" ? "t-num" : "t-str");
+      if (bad) token.fix = show(value);   // на что заменить при починке
+      return token;
+    };
+    const prop = (key, comma) => {
+      return [seg("  " + key, "t-prop"), seg(": ", "t-punc"), valueOf(key), ...(comma ? [seg(",", "t-punc")] : [])];
+    };
+    const constant = (name) => [
+      seg("const ", "t-key"), seg(name, "t-name"), seg(" = ", "t-punc"),
+      valueOf(name), seg(";", "t-punc")
+    ];
+    return [
+      constant("today"),
+      constant("star"),
+      [seg("const ", "t-key"), seg("settings", "t-name"), seg(" = {", "t-punc")],
+      prop("mood", true),
+      prop("boringDays", true),
+      prop("wishes", true),
+      prop("goodVibes", false),
+      [seg("};", "t-punc")],
+      [seg("celebrate", "t-fn"), seg("(", "t-punc"), seg("star", "t-name"), seg(", ", "t-punc"),
+       seg("settings", "t-name"), seg(");", "t-punc")]
+    ];
+  }
+
+  /* ---------- Автопечать ---------- */
+  const cursor = el("span", "cursor");
+  let segments = [];   // { chars, shown, rest, count }
+  let schedule = [];   // { segment, at }: какой символ и в какой момент
+  let printed = 0;
+
+  function renderCode() {
+    const box = $("code");
+    const lines = buildLines();
+    box.textContent = "";
+    segments = [];
+    schedule = [];
+    printed = 0;
+
+    let time = 0;
+    lines.forEach((line, i) => {
+      const row = el("div", "line");
+      const text = el("span", "line__text");
+      row.append(el("span", "line__no", i + 1), text);
+
+      line.forEach((part) => {
+        const token = el("span", part.className);
+        const shown = el("span");
+        const rest = el("span", "rest", part.text);
+        token.append(shown, rest);
+        text.append(token);
+
+        const item = { chars: Array.from(part.text), shown, rest, count: 0, fix: part.fix, token, row };
+        segments.push(item);
+        item.chars.forEach((ch) => {
+          time += ch === " " ? 0.5 : 0.75 + Math.random() * 0.5;
+          schedule.push({ segment: item, at: time });
+        });
+      });
+      time += 3; // короткая пауза в конце строки
+      box.append(row);
+    });
+
+    const scale = TYPING_MS / schedule[schedule.length - 1].at;
+    schedule.forEach((step) => { step.at *= scale; });
+
+    segments[0].shown.after(cursor);
+    $("codePlain").textContent = lines.map((l) => l.map((s) => s.text).join("")).join(" ");
+  }
+
+  function printUpTo(index) {
+    const touched = new Set();
+    while (printed < index) {
+      const item = schedule[printed].segment;
+      item.count += 1;
+      touched.add(item);
+      printed += 1;
+    }
+    let last = null;
+    touched.forEach((item) => {
+      item.shown.textContent = item.chars.slice(0, item.count).join("");
+      item.rest.textContent = item.chars.slice(item.count).join("");
+      last = item;
+    });
+    if (last) last.shown.after(cursor);
+  }
+
+  function startTyping() {
+    if (calm()) { finishTyping(); return; }
+
+    let start = 0;
+    const tick = (now) => {
+      if (!start) start = now;
+      const elapsed = now - start;
+      let index = printed;
+      while (index < schedule.length && schedule[index].at <= elapsed) index += 1;
+      printUpTo(index);
+      if (index < schedule.length) frame = requestAnimationFrame(tick);
+      else finishTyping();
+    };
+    frame = requestAnimationFrame(tick);
+  }
+
+  function finishTyping() {
+    cancelAnimationFrame(frame);
+    printUpTo(schedule.length);
+    $("runBtn").classList.add("is-ready");
+  }
+
+  /* ---------- Синие розы: всё рисуется кодом, без картинок ---------- */
+  const TAU = Math.PI * 2;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeBack = (t) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+
+  const makeCanvas = (w, h) => {
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(w);
+    c.height = Math.ceil(h);
+    return c;
+  };
+
+  // Лепесток: основание внизу по центру, край вверху. Размер спрайта 200, сам лепесток 150
+  const PETAL = 200;
+  function petalSprite(tone, wavy) {
+    const c = makeCanvas(PETAL, PETAL);
+    const g = c.getContext("2d");
+    g.translate(PETAL / 2, PETAL - 22);
+    g.scale(150, 150);
+    const path = new Path2D(wavy
+      ? "M0 0C-.24-.06-.6-.38-.54-.74C-.5-.98-.24-1.04-.04-.95C.12-1.05.46-1.0.53-.74C.6-.4.26-.06 0 0Z"
+      : "M0 0C-.26-.06-.62-.4-.52-.76C-.42-1.04-.12-1.03 0-1C.14-1.04.42-1.02.52-.76C.62-.4.26-.06 0 0Z");
+    g.save();
+    g.shadowColor = "rgba(4, 8, 36, 0.6)";
+    g.shadowBlur = 14;
+    g.fillStyle = tone[1];
+    g.fill(path);
+    g.restore();
+
+    const body = g.createRadialGradient(0, -0.05, 0.05, 0, -0.2, 0.9);
+    body.addColorStop(0, tone[0]);
+    body.addColorStop(0.55, tone[1]);
+    body.addColorStop(0.88, tone[2]);
+    body.addColorStop(1, tone[3]);
+    g.fillStyle = body;
+    g.fill(path);
+
+    g.save();
+    g.clip(path);
+    // мягкая тень с одного бока даёт объём
+    const side = g.createLinearGradient(-0.55, 0, 0.55, 0);
+    side.addColorStop(0, "rgba(255,255,255,0.13)");
+    side.addColorStop(0.45, "rgba(255,255,255,0)");
+    side.addColorStop(1, "rgba(5,10,50,0.32)");
+    g.fillStyle = side;
+    g.fillRect(-0.7, -1.1, 1.4, 1.2);
+    // прожилки
+    g.strokeStyle = "rgba(190,210,255,0.10)";
+    g.lineWidth = 0.008;
+    for (let i = -3; i <= 3; i += 1) {
+      g.beginPath();
+      g.moveTo(0, -0.05);
+      g.quadraticCurveTo(i * 0.13, -0.45, i * 0.14, -0.95);
+      g.stroke();
+    }
+    // отогнутый светлый край
+    g.strokeStyle = tone[3];
+    g.globalAlpha = 0.75;
+    g.lineWidth = 0.05;
+    g.stroke(path);
+    g.restore();
+    return c;
+  }
+
+  function leafSprite() {
+    const c = makeCanvas(PETAL, PETAL);
+    const g = c.getContext("2d");
+    g.translate(PETAL / 2, PETAL - 10);
+    g.scale(180, 180);
+    const path = new Path2D("M0 0C-.3-.18-.34-.62 0-1C.34-.62.3-.18 0 0Z");
+    const fillStyle = g.createLinearGradient(-0.3, 0, 0.3, -0.6);
+    fillStyle.addColorStop(0, "#1F4A3D");
+    fillStyle.addColorStop(0.5, "#3C7458");
+    fillStyle.addColorStop(1, "#7FA878");
+    g.fillStyle = fillStyle;
+    g.fill(path);
+    g.clip(path);
+    g.fillStyle = "rgba(8,30,28,0.25)";
+    g.fillRect(-0.5, -1, 0.5, 1);
+    g.strokeStyle = "rgba(214,232,190,0.4)";
+    g.lineWidth = 0.014;
+    g.beginPath();
+    g.moveTo(0, 0); g.lineTo(0, -0.95);
+    for (let i = 1; i < 6; i += 1) {
+      const y = -i * 0.15;
+      g.moveTo(0, y); g.lineTo(-0.26, y - 0.16);
+      g.moveTo(0, y); g.lineTo(0.26, y - 0.16);
+    }
+    g.stroke();
+    return c;
+  }
+
+  function glowSprite(rgb) {
+    const c = makeCanvas(128, 128);
+    const g = c.getContext("2d");
+    const f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    f.addColorStop(0, "rgba(" + rgb + ",1)");
+    f.addColorStop(0.25, "rgba(" + rgb + ",0.45)");
+    f.addColorStop(1, "rgba(" + rgb + ",0)");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 128, 128);
+    return c;
+  }
+
+  // Слои розы снаружи внутрь: число лепестков, длина раскрытого и закрытого, ширина
+  const LAYERS = [
+    { n: 5, open: 1.00, shut: 0.52, wide: 1.32 },
+    { n: 5, open: 0.84, shut: 0.49, wide: 1.36 },
+    { n: 4, open: 0.67, shut: 0.44, wide: 1.55 },
+    { n: 3, open: 0.51, shut: 0.37, wide: 1.8 },
+    { n: 3, open: 0.36, shut: 0.28, wide: 1.8 },
+    { n: 2, open: 0.23, shut: 0.18, wide: 1.9 }
+  ];
+  const TONES = [
+    ["#14266F", "#2A51C9", "#5E8BF2", "#B4CCFF"],
+    ["#122265", "#2547BC", "#5380EC", "#A6C1FF"],
+    ["#0F1D59", "#203EAA", "#4772E2", "#98B6FF"],
+    ["#0D184D", "#1B3597", "#3B64D4", "#88A8FA"],
+    ["#0A1340", "#172D84", "#3156C2", "#7899F2"],
+    ["#080F35", "#132571", "#294AB0", "#6888E6"]
+  ];
+
+  let ART = null;
+  function art() {
+    if (!ART) {
+      ART = {
+        petals: TONES.map((t) => [petalSprite(t, false), petalSprite(t, true)]),
+        leaf: leafSprite(),
+        gold: glowSprite("253,200,96"),
+        blue: glowSprite("74,118,240"),
+        cream: glowSprite("255,240,214"),
+        red: glowSprite("255,90,95")
+      };
+    }
+    return ART;
+  }
+
+  // length: от основания до края, width: доля ширины
+  function drawPetal(g, sprite, length, width) {
+    const s = length / 150;
+    g.drawImage(sprite, -PETAL / 2 * s * width, -(PETAL - 22) * s, PETAL * s * width, PETAL * s);
+  }
+  function drawLeaf(g, length) {
+    const s = length / 180;
+    g.drawImage(art().leaf, -PETAL / 2 * s, -(PETAL - 10) * s, PETAL * s, PETAL * s);
+  }
+
+  // open: 0 закрытый бутон, 1 полностью раскрытая роза
+  function drawRose(g, x, y, R, open, seed) {
+    const A = art();
+    g.save();
+    g.translate(x, y);
+    g.rotate(seed);
+    for (let i = 0; i < 5; i += 1) {   // чашелистики
+      g.save();
+      g.rotate(i * TAU / 5 + 0.3);
+      drawLeaf(g, R * mix(0.72, 0.95, open));
+      g.restore();
+    }
+    LAYERS.forEach((layer, k) => {
+      const p = easeBack(clamp01(open * 1.75 - k * 0.15));
+      const length = R * mix(layer.shut, layer.open, p);
+      const twist = (1 - p) * (1.1 - k * 0.08);
+      for (let i = 0; i < layer.n; i += 1) {
+        const wobble = Math.sin(seed * 7 + k * 5 + i * 3.7);
+        g.save();
+        g.rotate(i * TAU / layer.n + k * 0.62 + twist + wobble * 0.09);
+        drawPetal(g, A.petals[k][(i + k) % 2], length * (1 + wobble * 0.07), mix(layer.wide * 1.08, layer.wide, p));
+        g.restore();
+      }
+    });
+    // завиток в сердцевине
+    const core = R * mix(0.13, 0.16, open);
+    g.strokeStyle = "rgba(150, 182, 255, 0.75)";
+    g.lineWidth = Math.max(0.8, R * 0.018);
+    g.lineCap = "round";
+    g.beginPath();
+    for (let a = 0; a <= 9.5; a += 0.3) {
+      const d = core * (0.12 + a / 10.5);
+      if (a) g.lineTo(Math.cos(a) * d, Math.sin(a) * d * 0.9); else g.moveTo(d, 0);
+    }
+    g.stroke();
+    g.restore();
+  }
+
+  // Неподвижную розу держим готовой картинкой: так телефон не перерисовывает 30 лепестков
+  function roseImage(R, open, seed, scale) {
+    const size = R * 2.6;
+    const c = makeCanvas(size * scale, size * scale);
+    const g = c.getContext("2d");
+    g.scale(scale, scale);
+    drawRose(g, size / 2, size / 2, R, open, seed);
+    return { canvas: c, size };
+  }
+
+  const clampUnit = (v) => Math.max(0, Math.min(1, v));
+  // Расстановка: x, y, z, размер. Последняя роза главная
+  const ROSES3D = [
+    [-0.86, 1.36, 0.30, 0.93], [0.84, 1.42, 0.22, 0.90], [-1.62, 0.02, 0.25, 0.90], [1.60, -0.02, 0.30, 0.94],
+    [-0.90, -1.12, 0.62, 0.90], [0.92, -1.08, 0.66, 0.93], [0.0, 0.06, 0.98, 1.10]
+  ];
+  // Листья: угол вокруг центра, расстояние, длина, глубина
+  const LEAVES3D = [
+    [0.15, 1.75, 1.25, -0.35], [0.62, 1.95, 1.2, -0.5], [1.12, 1.9, 1.3, -0.45], [1.6, 1.6, 1.25, -0.4], [2.02, 1.9, 1.3, -0.5],
+    [2.5, 1.95, 1.2, -0.45], [3.0, 1.8, 1.2, -0.35], [3.5, 1.75, 1.05, -0.2], [-0.35, 1.75, 1.05, -0.2], [1.36, 0.95, 0.95, 0.1],
+    [2.6, 0.9, 0.9, 0.2], [0.5, 0.9, 0.9, 0.15], [-0.8, 0.95, 0.85, 0.3], [-2.35, 0.95, 0.85, 0.3], [-1.57, 1.2, 0.8, 0.35]
+  ];
+  // k: насколько выросла каждая часть, от 0 до 1
+  function bouquetItems(F, open, k, yaw, pitch, time) {
+    const G = F.turn(yaw, pitch), items = [];
+    const add = (mesh, mat, m, extra) => items.push(Object.assign({ mesh, mat, m: F.mul(G, m) }, extra));
+    if (k.paper > 0.01) {
+      const p = k.paper;
+      add("paperBack", 2, F.fromTie(mix(0.15, 1, p), mix(0.3, 1, p), p), { tone: 0.8 });
+      add("paperFront", 2, F.fromTie(mix(0.15, 1, p), mix(0.2, 1, p), mix(0.4, 1, p)), { tone: 1 });
+      add("paperTail", 2, F.fromTie(mix(0.3, 1, p), p, 1), { tone: 0.94 });
+    }
+    if (k.bow > 0.01) add("bow", 3, F.fromTie(k.bow, mix(0.4, 1, k.bow), 1));
+    if (k.stem > 0.01) {
+      ROSES3D.forEach((r, i) => {
+        const part = easeInOut(clampUnit(k.stem * 1.35 - i * 0.05));
+        if (part > 0.02) add("stem" + i, 4, F.fromTie(1, 1, 1), { part });
+      });
+    }
+    if (k.gyp > 0.01) {
+      const s = k.gyp;
+      add("gyp", 5, new Float32Array([s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1]));
+    }
+    LEAVES3D.forEach((l, i) => {
+      const s = clampUnit(k.leaf * 1.6 - i * 0.04);
+      if (s <= 0.01) return;
+      const a = l[0] + Math.sin(time * 0.0009 + i * 1.7) * 0.03;
+      add("leaf", 1, F.place([Math.cos(a) * l[1] * 0.78, Math.sin(a) * l[1] * 0.78, l[3]],
+        [Math.cos(a), Math.sin(a), 0.35 + 0.25 * Math.sin(i * 2.3)], l[2] * s, Math.sin(i * 4.1) * 0.5), { tone: 0.85 + 0.35 * ((i * 0.37) % 1) });
+    });
+    ROSES3D.forEach((r, i) => {
+      const s = clampUnit(k.bud * 1.5 - i * 0.07);
+      if (s <= 0.01) return;
+      const w = Math.sin(time * 0.0011 + i * 1.3) * 0.035;
+      add("rose", 0, F.place([r[0] + w * 0.5, r[1], r[2]], [r[0] * 0.42 + w, r[1] * 0.34 + 0.2, 1], r[3] * mix(0.2, 1, s) * mix(1.32, 1, open[i]), i * 1.9),
+        { open: open[i], tone: 0.92 + 0.16 * ((i * 0.43) % 1) });
+    });
+    return items;
+  }
+
+  /* ---------- Объёмный букет: WebGL без библиотек ----------
+     Каждый лепесток это изогнутая поверхность, форму которой считает видеокарта.
+     Если WebGL недоступен, makeFlora вернёт null и букет нарисуется по-старому, в 2D. */
+  function makeFlora() {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true });
+    if (!gl) return null;
+
+    const VERT = `
+      precision highp float;
+      attribute vec3 aPos; attribute vec3 aNor; attribute vec2 aUv;
+      uniform mat4 uM, uLight; uniform vec4 uView; uniform float uRose, uOpen, uDepthPass;
+      varying vec3 vPos, vNor, vInfo; varying vec4 vLs;
+      vec3 petal(float u, float v, float t, float sd, float th) {
+        float o = clamp((0.1 + 0.9 * uOpen) * 1.75 - (1.0 - t) * 0.75, 0.0, 1.0);
+        o = o * o * (3.0 - 2.0 * o);
+        float lean = mix(mix(0.06, 0.52, t), mix(0.05, 1.12, pow(t, 1.25)), o);
+        float curl = mix(mix(-0.2, -0.95, t), mix(-0.12, 0.42, t), o);
+        float lip = mix(0.2, mix(0.55, 1.5, t), o);
+        float len = mix(0.6, 1.0, pow(t, 0.8)) * mix(0.86, 1.0, o);
+        float vv = v * (1.0 - 0.2 * pow(abs(u), 2.8) + 0.035 * sin(u * 3.0 + sd * 20.0) * v);
+        float r = mix(0.02, 0.15, t), y = 0.0, st = vv / 8.0;
+        for (int i = 0; i < 8; i++) {
+          float s = (float(i) + 0.5) * st;
+          float a = lean + curl * s + lip * smoothstep(0.66, 1.05, s) * (0.75 + 0.5 * abs(u));
+          r += sin(a) * st * len;
+          y += cos(a) * st * len;
+        }
+        float w = mix(2.1, 0.98, pow(t, 0.55)) * (1.0 - 0.24 * pow(v, 5.0));
+        r += u * 0.055 * (1.0 - 0.4 * t) + 0.022 * sin(u * 5.0 + sd * 40.0) * v * v * (0.4 + t);
+        y += 0.035 * sin(u * 4.2 + sd * 70.0) * v * v * v * (0.3 + o);
+        float an = u * w;
+        float flat_ = 0.55 * o * t;
+        float rad = mix(cos(an), 1.0 - 0.3 * u * u, flat_) * r;
+        float tan_ = mix(sin(an), u * 0.86, flat_) * r;
+        return vec3(cos(th) * rad - sin(th) * tan_, y - 0.42, sin(th) * rad + cos(th) * tan_);
+      }
+      void main() {
+        vec3 p, n;
+        if (uRose > 0.5) {
+          p = petal(aPos.x, aPos.y, aPos.z, aNor.x, aNor.y);
+          float e = 0.025;
+          vec3 du = petal(aPos.x + e, aPos.y, aPos.z, aNor.x, aNor.y) - petal(aPos.x - e, aPos.y, aPos.z, aNor.x, aNor.y);
+          vec3 dv = petal(aPos.x, aPos.y + e, aPos.z, aNor.x, aNor.y) - petal(aPos.x, max(aPos.y - e, 0.0), aPos.z, aNor.x, aNor.y);
+          n = cross(du, dv);
+          vInfo = aPos;
+        } else { p = aPos; n = aNor; vInfo = vec3(aUv, 0.85); }
+        vec4 wp = uM * vec4(p, 1.0);
+        vPos = wp.xyz;
+        vNor = (uM * vec4(n, 0.0)).xyz;
+        vLs = uLight * wp;
+        if (uDepthPass > 0.5) { gl_Position = vLs; return; }
+        float pw = (11.0 - wp.z) / 11.0;
+        gl_Position = vec4(wp.x * uView.x + uView.z * pw, wp.y * uView.y + uView.w * pw, -wp.z / 9.0 * pw, pw);
+      }`;
+
+    const FRAG = `
+      precision highp float;
+      varying vec3 vPos, vNor, vInfo; varying vec4 vLs;
+      uniform float uDepthPass, uMat, uShadow, uTone; uniform sampler2D uMap;
+      const vec3 KEY = vec3(-0.424, 0.707, 0.566);
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float unpack(vec4 c) { return dot(c, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }
+      float shade(float ndl) {
+        if (uShadow < 0.5) return 1.0;
+        vec3 q = vLs.xyz * 0.5 + 0.5;
+        if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 1.0;
+        float bias = 0.006 + 0.01 * (1.0 - ndl), sum = 0.0;
+        float a = hash(gl_FragCoord.xy) * 6.283;
+        for (int i = 0; i < 8; i++) {
+          float r = (float(i) + 0.6) / 8.0 * 0.0085;
+          vec2 o = vec2(cos(a), sin(a)) * r;
+          a += 2.4;
+          sum += step(q.z - bias, unpack(texture2D(uMap, q.xy + o)));
+        }
+        return sum / 8.0;
+      }
+      void main() {
+        if (uDepthPass > 0.5) {
+          float d = gl_FragCoord.z;
+          vec4 e = fract(vec4(1.0, 255.0, 65025.0, 16581375.0) * d);
+          e -= e.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
+          gl_FragColor = e; return;
+        }
+        vec3 N = normalize(vNor), V = normalize(vec3(0.0, 0.0, 11.0) - vPos);
+        if (dot(N, V) < 0.0) N = -N;
+        float u = vInfo.x, v = vInfo.y, t = vInfo.z;
+        vec3 col; float ao = 1.0, gloss = 14.0, spec = 0.06, sheen = 0.0, trans = 0.0, wrap = 0.3;
+        if (uMat < 0.5) {                       // лепесток
+          float fan = u * (0.55 + 0.45 * v);
+          float wob = noise(vec2(u * 3.0, v * 5.0) + t * 17.0);
+          float vein = smoothstep(0.2, 0.5, abs(fract(fan * 6.0 + wob * 0.8) - 0.5));
+          float fine = smoothstep(0.1, 0.5, abs(fract(fan * 19.0 + wob * 1.6) - 0.5));
+          col = mix(vec3(0.004, 0.010, 0.085), vec3(0.009, 0.034, 0.31), smoothstep(0.15, 0.8, v));
+          col = mix(col, vec3(0.04, 0.115, 0.60), smoothstep(0.6, 1.0, v) * (0.3 + 0.5 * wob));
+          col = mix(col, vec3(0.16, 0.30, 0.86), smoothstep(0.955, 1.0, v) * 0.55);
+          col *= 1.0 - 0.13 * vein * smoothstep(0.2, 0.9, v) - 0.07 * fine;
+          col *= mix(0.72, 1.06, t) * (0.9 + 0.2 * noise(vec2(u, v) * 9.0 + t * 31.0)) * uTone;
+          ao = mix(0.05, 1.0, smoothstep(0.2, 0.95, v));
+          N = normalize(N + 0.05 * (vein - 0.4) * vec3(0.6, 0.0, 0.2));
+          sheen = 0.30; trans = 0.5; wrap = 0.38;
+        } else if (uMat < 1.5) {                // лист
+          float side = abs(u), rib = smoothstep(0.05, 0.0, side);
+          float vn = smoothstep(0.40, 0.5, abs(fract(v * 9.0 - side * 3.2) - 0.5));
+          col = mix(vec3(0.014, 0.055, 0.028), vec3(0.05, 0.135, 0.055), noise(vec2(u * 2.0, v * 3.0) + uTone * 9.0));
+          col = mix(col, vec3(0.13, 0.23, 0.11), max(rib * 0.8, vn * 0.3));
+          col *= uTone;
+          N = normalize(N + 0.16 * (vn - 0.3) * vec3(0.0, 1.0, 0.0));
+          gloss = 26.0; spec = 0.16; trans = 0.25; ao = 0.5 + 0.5 * smoothstep(0.0, 0.5, v);
+        } else if (uMat < 2.5) {                // бумага
+          float g = noise(vPos.xy * 46.0) * 0.5 + noise(vPos.xy * 120.0) * 0.5;
+          col = vec3(0.42, 0.47, 0.62) * (0.92 + 0.12 * g) * uTone;
+          N = normalize(N + 0.10 * (vec3(noise(vPos.xy * 5.0), noise(vPos.yx * 5.0 + 9.0), 0.5) - 0.5));
+          ao = mix(0.35, 1.0, smoothstep(0.0, 0.75, v)); spec = 0.03; trans = 0.3;
+        } else if (uMat < 3.5) {                // атласная лента
+          float str = noise(vec2(u * 2.0, v * 34.0));
+          col = vec3(0.52, 0.215, 0.028) * (0.88 + 0.2 * str);
+          N = normalize(N + 0.22 * (str - 0.5) * vec3(0.3, 1.0, 0.0));
+          gloss = 22.0; spec = 0.75; sheen = 0.16; wrap = 0.15;
+        } else if (uMat < 4.5) {                // стебель
+          col = vec3(0.035, 0.105, 0.04); spec = 0.1;
+        } else {                                // гипсофила
+          col = vec3(0.80, 0.84, 0.95); trans = 0.35; wrap = 0.5;
+        }
+        float ndl = dot(N, KEY), sh = shade(max(ndl, 0.0));
+        float dif = max((ndl + wrap) / (1.0 + wrap), 0.0) * mix(0.07, 1.0, sh);
+        float deep = mix(0.32, 1.0, smoothstep(-1.5, 0.9, vPos.z));
+        float ndv = max(dot(N, V), 0.0);
+        vec3 light = vec3(3.3, 3.05, 2.75) * dif
+                   + vec3(0.20, 0.28, 0.62) * (0.5 + 0.5 * N.y) * ao
+                   + vec3(0.22, 0.30, 0.75) * max(dot(N, vec3(0.75, 0.1, 0.65)), 0.0) * ao
+                   + vec3(1.5, 1.4, 1.5) * trans * max(-ndl, 0.0) * mix(0.3, 1.0, sh);
+        vec3 c = col * light * mix(ao, 1.0, 0.25) * deep;
+        vec3 H = normalize(KEY + V);
+        c += spec * pow(max(dot(N, H), 0.0), gloss) * vec3(1.0, 0.95, 0.88) * sh * ao * 1.6;
+        c += sheen * pow(1.0 - ndv, 3.0) * mix(col, vec3(0.45, 0.6, 1.0), 0.5) * ao * mix(0.35, 1.0, sh) * deep;
+        c = c * (1.0 + c * 0.18) / (1.0 + c * 0.75);
+        gl_FragColor = vec4(pow(c * 1.12, vec3(0.4545)), 1.0);
+      }`;
+
+    const compile = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+    ["aPos", "aNor", "aUv"].forEach((n, i) => gl.bindAttribLocation(prog, i, n));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog);
+    const U = {};
+    ["uM", "uLight", "uView", "uRose", "uOpen", "uDepthPass", "uMat", "uShadow", "uTone", "uMap"]
+      .forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+    [0, 1, 2].forEach((i) => gl.enableVertexAttribArray(i));
+    gl.enable(gl.DEPTH_TEST);
+
+    /* --- Сетки --- */
+    const mesh = (verts, idx) => {
+      const vb = gl.createBuffer(), ib = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+      return { vb, ib, n: idx.length };
+    };
+    const grid = (idx, base, nu, nv) => {
+      for (let j = 0; j < nv; j += 1) for (let i = 0; i < nu; i += 1) {
+        const a = base + j * (nu + 1) + i, b = a + nu + 1;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+    // поверхность по формуле f(u, v), u от -1 до 1, v от 0 до 1
+    const surface = (list, nu, nv) => {
+      const verts = [], idx = [];
+      list.forEach((f) => {
+        const base = verts.length / 8;
+        for (let j = 0; j <= nv; j += 1) for (let i = 0; i <= nu; i += 1) {
+          const u = i / nu * 2 - 1, v = j / nv, e = 0.004;
+          const p = f(u, v), a = f(u + e, v), b = f(u - e, v), c = f(u, v + e), d = f(u, v - e);
+          const n = norm(cross([a[0] - b[0], a[1] - b[1], a[2] - b[2]], [c[0] - d[0], c[1] - d[1], c[2] - d[2]]));
+          verts.push(p[0], p[1], p[2], n[0], n[1], n[2], u, v);
+        }
+        grid(idx, base, nu, nv);
+      });
+      return mesh(verts, idx);
+    };
+
+    const M = {};
+    (function rose() {
+      const N = 34, nu = 10, nv = 12, verts = [], idx = [];
+      for (let k = 0; k < N; k += 1) {
+        const t = k / (N - 1), sd = (k * 0.618) % 1, th = k * 2.39996 + Math.sin(k * 5.1) * 0.12;
+        const base = verts.length / 8;
+        for (let j = 0; j <= nv; j += 1) for (let i = 0; i <= nu; i += 1) {
+          verts.push(i / nu * 2 - 1, j / nv, t, sd, th, 0, 0, 0);
+        }
+        grid(idx, base, nu, nv);
+      }
+      M.rose = mesh(verts, idx);
+    })();
+
+    const saw = (x) => Math.abs((x % 1) - 0.5) * 2;
+    M.leaf = surface([(u, v) => {
+      const vv = Math.max(0, Math.min(1, v));
+      const w = 0.36 * Math.pow(Math.sin(Math.PI * Math.pow(vv, 0.78)), 0.85) * (1 + 0.09 * saw(vv * 13) * Math.abs(u));
+      const x = u * w;
+      return [x, v * 0.96, Math.abs(x) * 0.42 - 0.42 * v * v + 0.03 * Math.sin(v * 15 + u * 3) * Math.abs(u)];
+    }], 8, 26);
+
+    M.petal = surface([(u, v) => {
+      const vv = Math.max(0, Math.min(1, v));
+      const w = 0.52 * Math.pow(Math.sin(Math.PI * (0.06 + 0.76 * vv)), 0.8);
+      const y = vv * (1 - 0.16 * Math.pow(Math.abs(u), 2.4));
+      return [u * w, y - 0.5, 0.55 * u * u * w + 0.36 * (vv - 0.4) * (vv - 0.4) + 0.05 * Math.sin(u * 5 + vv * 4) * vv];
+    }], 12, 14);
+
+    const TIE = -3.35;
+    const sheet = (from, to, len, depth, pleats, phase) => (u, v) => {
+      const a = mix(from, to, (u + 1) / 2), l = len(a) * v;
+      const wave = Math.sin(a * pleats + phase) * 0.13 * v + Math.sin(a * pleats * 2.3 + phase * 3) * 0.045 * v;
+      return [Math.sin(a) * l * 0.94 + Math.sin(a) * 0.2, TIE + Math.cos(a) * l, depth(a, v) + wave];
+    };
+    M.paperBack = surface([
+      sheet(-0.86, 0.5, (a) => 5.5 + 0.35 * Math.cos(a * 5 + 1.2) - Math.abs(a) * 0.75, (a, v) => -0.15 - 1.5 * v * Math.cos(a), 13, 0.4),
+      sheet(-0.46, 0.88, (a) => 5.35 + 0.4 * Math.cos(a * 5 - 1.0) - Math.abs(a) * 0.7, (a, v) => -0.22 - 1.7 * v * Math.cos(a), 12, 2.1)
+    ], 44, 12);
+    M.paperFront = surface([
+      sheet(-0.80, 0.42, (a) => 1.5 - (a - 0.1) * 1.75 + 0.07 * Math.sin(a * 9), (a, v) => 0.18 + 1.42 * Math.sin(v * 1.35) * Math.cos(a * 1.45), 10, 0.8),
+      sheet(-0.36, 0.80, (a) => 1.45 + (a + 0.1) * 1.8 + 0.07 * Math.sin(a * 8 + 2), (a, v) => 0.27 + 1.5 * Math.sin(v * 1.35) * Math.cos(a * 1.45), 11, 2.7)
+    ], 40, 14);
+    M.paperTail = surface([
+      (u, v) => { const a = u * 0.5, l = v * (1.35 + 0.12 * Math.sin(u * 7)); return [Math.sin(a) * l + u * 0.3, TIE - Math.cos(a) * l, 0.2 + 0.32 * Math.cos(u * 1.4) + 0.12 * Math.sin(u * 13) * v]; }
+    ], 40, 8);
+
+    const loop = (d) => (u, v) => {
+      const s = Math.sin(Math.PI * v), wide = 0.09 + 0.27 * Math.pow(Math.max(0, s), 0.7);
+      return [d * (0.08 + 1.18 * Math.pow(Math.max(0, s), 0.85)), TIE + 0.05 + 0.34 * s + u * wide - 0.12 * v * s,
+        0.68 + 0.3 * Math.cos(Math.PI * v) * (0.35 + s) + 0.05 * Math.sin(u * 4 + v * 9)];
+    };
+    const tail = (d, l, out) => (u, v) => {
+      const wide = 0.08 + 0.15 * Math.min(1, v * 2.5);
+      const notch = v > 0.93 ? (1 - Math.abs(u)) * -0.16 * ((v - 0.93) / 0.07) : 0;
+      return [d * (0.05 + out * Math.pow(Math.max(0, v), 0.8)) + u * wide, TIE - v * l - notch * -1, 0.78 + 0.13 * Math.sin(v * 7 + d) + 0.05 * u * Math.sin(v * 9)];
+    };
+    M.bow = surface([
+      loop(-1), loop(1), tail(-1, 1.3, 0.55), tail(1, 1.45, 0.7),
+      (u, v) => { const a = v * TAU; return [0.5 * Math.cos(a), TIE + u * 0.16, 0.18 + 0.46 * Math.sin(a)]; },
+      (u, v) => { const a = v * TAU, r = Math.sqrt(Math.max(0, 1 - u * u * 0.85)); return [0.19 * r * Math.cos(a), TIE + 0.05 + u * 0.23, 0.92 + 0.15 * r * Math.sin(a)]; }
+    ], 10, 30);
+
+    (function gyp() {   // мелкие белые цветы: пять лепестков-капель каждый
+      const list = [];
+      for (let i = 0; i < 96; i += 1) {
+        const a = i * 2.39996, r = 1.25 + 1.4 * Math.sqrt(((i * 0.7548) % 1));
+        const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.98 + 0.05 + (Math.sin(a) < -0.2 ? 1.1 : 0), z = 0.02 - 0.1 * r * r + 0.3 * ((i * 0.569) % 1);
+        const s = 0.036 + 0.034 * ((i * 0.31) % 1);
+        for (let k = 0; k < 5; k += 1) {
+          const b = k * TAU / 5 + i;
+          list.push((u, v) => {
+            const q = v * TAU, w = Math.sqrt(Math.max(0, 1 - u * u * 0.98)) * s * 0.8;
+            const along = s * (0.85 + u * 0.8);
+            return [x + Math.cos(b) * along - Math.sin(b) * Math.cos(q) * w, y + Math.sin(b) * along + Math.cos(b) * Math.cos(q) * w, z + Math.sin(q) * w * 0.55 + along * 0.4];
+          });
+        }
+      }
+      M.gyp = surface(list, 3, 5);
+    })();
+
+    // стебель строится от узла к бутону, поэтому может «расти» по кускам
+    ROSES3D.forEach((r, q) => {
+      M["stem" + q] = surface([(u, w) => {
+        const a = u * Math.PI, z = 1 - w;
+        return [z * z * r[0] * -0.35 + 2 * z * w * r[0] * 0.25 + w * w * r[0] + Math.cos(a) * 0.05,
+          z * z * (TIE - 1.15) + 2 * z * w * (TIE + 1.7) + w * w * (r[1] - 0.2), 0.1 + w * w * (r[2] - 0.4) - Math.sin(a) * 0.05];
+      }], 6, 22);
+    });
+
+    /* --- Матрицы --- */
+    const mul = (a, b) => {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c += 1) for (let r = 0; r < 4; r += 1) {
+        o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+      }
+      return o;
+    };
+    // ставит деталь в точку p так, чтобы её ось Y смотрела вдоль dir
+    const place = (p, dir, scale, spin) => {
+      const y = norm(dir), x0 = norm(cross(Math.abs(y[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0], y)), z0 = cross(x0, y);
+      const c = Math.cos(spin || 0), s = Math.sin(spin || 0);
+      const x = x0.map((k, i) => k * c + z0[i] * s), z = z0.map((k, i) => k * c - x0[i] * s);
+      return new Float32Array([x[0] * scale, x[1] * scale, x[2] * scale, 0, y[0] * scale, y[1] * scale, y[2] * scale, 0,
+        z[0] * scale, z[1] * scale, z[2] * scale, 0, p[0], p[1], p[2], 1]);
+    };
+    const turn = (yaw, pitch) => {
+      const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pitch), d = Math.sin(pitch);
+      return new Float32Array([a, b * d, -b * c, 0, 0, c, d, 0, b, -a * d, a * c, 0, 0, 0, 0, 1]);
+    };
+    // растяжение вокруг узла, где завязан бант
+    const fromTie = (sx, sy, sz) => new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, TIE * (1 - sy), 0, 1]);
+
+    /* --- Карта теней --- */
+    const SM = 1024;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SM, SM, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]
+      .forEach((p) => gl.texParameteri(gl.TEXTURE_2D, p[0], p[1]));
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SM, SM);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    const lightMatrix = (reach) => {
+      const L = [-0.424, 0.707, 0.566], x = norm(cross([0, 1, 0], L)), y = cross(L, x), k = 1 / reach;
+      return new Float32Array([x[0] * k, y[0] * k, -L[0] * k * 0.8, 0, x[1] * k, y[1] * k, -L[1] * k * 0.8, 0, x[2] * k, y[2] * k, -L[2] * k * 0.8, 0, 0, 0, 0, 1]);
+    };
+
+    function drawItems(items) {
+      items.forEach((it) => {
+        const m = M[it.mesh];
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.vb);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+        gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib);
+        gl.uniformMatrix4fv(U.uM, false, it.m);
+        gl.uniform1f(U.uRose, it.mesh === "rose" ? 1 : 0);
+        gl.uniform1f(U.uOpen, it.open || 0);
+        gl.uniform1f(U.uMat, it.mat);
+        gl.uniform1f(U.uTone, it.tone || 1);
+        gl.drawElements(gl.TRIANGLES, it.part ? Math.floor(m.n * it.part / 36) * 36 : m.n, gl.UNSIGNED_SHORT, 0);
+      });
+    }
+
+    // Рисует детали и возвращает область холста, которую можно скопировать в 2D
+    function render(items, w, h, unit, cx, cy, reach, shadows) {
+      if (gl.isContextLost()) return null;
+      w = Math.ceil(w); h = Math.ceil(h);
+      if (canvas.width < w || canvas.height < h) {
+        canvas.width = Math.max(canvas.width, w);
+        canvas.height = Math.max(canvas.height, h);
+      }
+      gl.uniformMatrix4fv(U.uLight, false, lightMatrix(reach));
+      gl.uniform1i(U.uMap, 0);
+      if (shadows === 2) {   // 2: обновить тени, 1: взять прошлые, 0: без теней
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.viewport(0, 0, SM, SM);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.clearColor(1, 1, 1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.uniform1f(U.uDepthPass, 1);
+        drawItems(items);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniform1f(U.uDepthPass, 0);
+      gl.uniform1f(U.uShadow, shadows ? 1 : 0);
+      gl.uniform4f(U.uView, unit * 2 / w, unit * 2 / h, cx / w * 2 - 1, 1 - cy / h * 2);
+      drawItems(items);
+      return { canvas, sx: 0, sy: canvas.height - h, w, h };
+    }
+
+    /* --- Готовые кадры летящего лепестка --- */
+    const FRAMES = 20, SIDE = 112;
+    const atlas = makeCanvas(SIDE * FRAMES, SIDE);
+    (function bake() {
+      const g = atlas.getContext("2d");
+      for (let k = 0; k < FRAMES; k += 1) {
+        const a = k / FRAMES * TAU;
+        const m = mul(turn(a, 0.5 + 0.5 * Math.sin(a)), place([0, 0, 0], [0.15, 1, 0], 1, 0));
+        const s = render([{ mesh: "petal", m, mat: 0, tone: 1.7 }], SIDE, SIDE, SIDE * 0.8, SIDE / 2, SIDE / 2, 2, 0);
+        if (s) g.drawImage(s.canvas, s.sx, s.sy, s.w, s.h, k * SIDE, 0, SIDE, SIDE);
+      }
+    })();
+
+    return { render, place, turn, mul, fromTie, norm, atlas, FRAMES, SIDE, TIE };
+  }
+
+  let flora;   // undefined: ещё не создан, null: WebGL недоступен
+  function getFlora() {
+    if (flora === undefined) {
+      try { flora = makeFlora(); } catch (e) { console.warn("3D-букет недоступен:", e.message); flora = null; }
+    }
+    return flora;
+  }
+
+  // Один или несколько готовых цветков для углов открытки. Координаты в пикселях.
+  function drawFlowers3D(g, w, h, scale, leaves, specs) {
+    const F = getFlora();
+    if (!F) return false;
+    const unit = 40 * scale, items = [];
+    const at = (x, y, z) => [(x - w / 2) / 40, (h / 2 - y) / 40, z];
+    leaves.forEach((l) => {
+      if (l[3] > 0.5) items.push({ mesh: "leaf", mat: 1, tone: 1.35, m: F.place(at(l[0], l[1], -0.35), [Math.sin(l[2]), Math.cos(l[2]), 0.12], l[3] / 40, 0.15) });
+    });
+    specs.forEach((s) => {
+      if (s[2] > 0.5) items.push({ mesh: "rose", mat: 0, tone: 1.15, open: s[3], m: F.place(at(s[0], s[1], 0), [s[4] || 0.1, 0.3, 1], s[2] / 40 * 0.98, s[0]) });
+    });
+    const s = F.render(items, w * scale, h * scale, unit, w * scale / 2, h * scale / 2, 3.2, 2);
+    if (!s) return false;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(s.canvas, s.sx, s.sy, s.w, s.h, 0, 0, s.w, s.h);
+    return true;
+  }
+
+  /* ---------- Сцена: код → букет → письмо из лепестков → живой фон ---------- */
+  const stage = (function () {
+    const canvas = $("stage");
+    const ctx = canvas.getContext("2d");
+    const FLY_MS = 2600, READY_MS = 5300, OPEN_MS = 2300, HOLD_MS = 4200;
+    const AUTO_FIRST_MS = 5000, AUTO_NEXT_MS = 1100;
+
+    let W = 0, H = 0, dpr = 1;
+    let sharp = 2, slow = 0;   // на слабом телефоне чёткость холста снижается сама
+    let mode = "off", raf = 0, prev = 0, T = 0;
+    let letters = [], roses = [], sprigs = [], bits = [], tiles = [], flies = [], drift = [];
+    let tie = { x: 0, y: 0 };
+    let ready = false, lastTouch = 0, doneAt = 0, allAt = 0, swapped = false;
+    let F = null, unit = 60, yaw = 0, pull = 0, tick3 = 0, weaveT = 0, box = null;
+    let onReady = null, onDone = null, onPrepare = null, onCovered = null;
+    let glow = 0, scrollWas = 0, whirl = 0;
+    const pointer = { x: -999, y: -999, vx: 0, vy: 0, down: false };
+
+    function resize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      const d = Math.min(sharp, window.devicePixelRatio || 1);
+      if (w === W && h === H && d === dpr) return;
+      const moved = w !== W || h !== H;
+      W = w; H = h; dpr = d;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      canvas.style.width = W + "px";
+      canvas.style.height = H + "px";
+      if (moved && mode === "weave") {   // телефон повернули посреди перехода
+        const c = document.querySelector(".card").getBoundingClientRect();
+        box = { x: c.left, y: c.top, w: c.width, h: c.height };
+      }
+      if (moved && mode === "bloom") { layout(); if (calm()) drawStill(); }
+      roses.forEach((rose) => { rose.still = null; });
+    }
+
+    // Семь роз: шесть вокруг и одна большая в центре
+    const PLACES = [
+      [-0.88, -1.42, 0.98], [0.86, -1.5, 0.94], [-1.55, -0.02, 0.94], [1.56, -0.1, 0.98],
+      [-0.9, 1.22, 0.92], [0.94, 1.18, 0.96], [0, -0.1, 1.2]
+    ];
+    function layout() {
+      unit = Math.min(W / 5.9, H / 11.2, 92);
+      const R = F ? unit : Math.min(W * 0.19, 92, H * 0.108);
+      const cx = W / 2, cy = H * (F ? 0.365 : 0.4);
+      tie = { x: cx, y: cy + R * (F ? 3.35 : 3.25) };
+      (F ? ROSES3D.map((q) => [q[0], -q[1], q[3]]) : PLACES).forEach((p, i) => {
+        const old = roses[i] || { open: 0, opening: false, seed: i * 1.7 + 0.4 };
+        const x = cx + p[0] * R, y = cy + p[1] * R;
+        const spread = -p[0] * R * 0.42;
+        const path = [];
+        const start = { x: tie.x + spread, y: tie.y + R * 1.15 };
+        for (let k = 0; k <= 8; k += 1) {
+          const t = k / 8;
+          path.push([mix(start.x, tie.x + spread * 0.12, easeOut(t)), mix(start.y, tie.y, t)]);
+        }
+        for (let k = 1; k <= 18; k += 1) {
+          const t = k / 18, q = 1 - t;
+          path.push([
+            q * q * (tie.x + spread * 0.12) + 2 * q * t * (cx + p[0] * R * 0.45) + t * t * x,
+            q * q * tie.y + 2 * q * t * (tie.y - R * 0.9) + t * t * y
+          ]);
+        }
+        roses[i] = Object.assign(old, { x, y, R: R * p[2], path, out: Math.atan2(p[1], p[0]), still: null });
+      });
+      sprigs = [];
+      for (let i = 0; i < 46; i += 1) {
+        const a = i * 2.4, r = R * rand(1.7, 2.75);
+        sprigs.push({ x: cx + Math.cos(a) * r * 0.92, y: cy + Math.sin(a) * r * 0.95 - R * 0.1,
+          s: rand(1.4, 3.2), at: rand(2700, 3500), ph: rand(0, TAU) });
+      }
+    }
+
+    /* --- Частицы --- */
+    function glyph(ch, x, y, font, push) {
+      bits.push({ kind: "glyph", ch, font, x, y, vx: rand(-0.16, 0.16) + (push || 0), vy: rand(-0.42, -0.12), life: 0, max: rand(900, 1500),
+        s: 1, g: 0.0013, a: 0, va: rand(-0.012, 0.012) });
+    }
+    function spark(x, y, power, count, kind) {
+      for (let i = 0; i < count; i += 1) {
+        const a = rand(0, TAU), v = rand(0.2, 1) * power;
+        bits.push({ kind: kind || (Math.random() < 0.3 ? "cream" : "gold"), x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.25,
+          life: 0, max: rand(600, 1500), s: rand(5, 13), g: 0.00012 });
+      }
+    }
+    function loosePetals(x, y, count) {
+      for (let i = 0; i < count; i += 1) {
+        const a = rand(0, TAU), v = rand(0.08, 0.3);
+        bits.push({ kind: "petal", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.16, life: 0, max: rand(1800, 3000),
+          s: rand(14, 28), g: 0.00022, a, va: rand(-0.004, 0.004), f: rand(0, TAU), t: (Math.random() * 4) | 0 });
+      }
+    }
+    function drawBits(dt) {
+      const A = art();
+      bits = bits.filter((b) => (b.life += dt) < b.max);
+      if (bits.length > 420) bits.splice(0, bits.length - 420);
+      bits.forEach((b) => {
+        b.vy += b.g * dt;
+        b.vx *= 1 - 0.0011 * dt; b.vy *= 1 - 0.0011 * dt;
+        b.x += b.vx * dt; b.y += b.vy * dt;
+        const k = b.life / b.max;
+        if (b.kind === "petal") {
+          b.a += b.va * dt;
+          flyingPetal(b.x, b.y, b.s, b.a, b.f + b.life * 0.004, 1 - k * k * k, b.t);
+        } else if (b.kind === "glyph") {
+          b.a += b.va * dt;
+          ctx.save();
+          ctx.globalAlpha = 1 - k * k;
+          ctx.translate(b.x, b.y);
+          ctx.rotate(b.a);
+          ctx.font = b.font;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#FF8A8A";
+          ctx.fillText(b.ch, 0, 0);
+          ctx.restore();
+        } else {
+          ctx.globalAlpha = 1 - k;
+          const s = b.s * (1 - k * 0.5);
+          ctx.drawImage(A[b.kind], b.x - s, b.y - s, s * 2, s * 2);
+        }
+      });
+      ctx.globalAlpha = 1;
+    }
+    // flip имитирует переворот лепестка в воздухе
+    function flyingPetal(x, y, size, angle, flip, alpha, tone) {
+      if (F) {
+        const turnNo = ((flip / TAU) % 1 + 1) % 1, k = Math.floor(turnNo * F.FRAMES) % F.FRAMES, s = size * 1.3;
+        ctx.save();
+        ctx.globalAlpha = clamp01(alpha);
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.drawImage(F.atlas, k * F.SIDE, 0, F.SIDE, F.SIDE, -s / 2, -s / 2, s, s);
+        ctx.restore();
+        return;
+      }
+      ctx.save();
+      ctx.globalAlpha = clamp01(alpha);
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(flip)));
+      ctx.translate(0, size / 2);
+      drawPetal(ctx, art().petals[tone][tone % 2], size, 1);
+      ctx.restore();
+    }
+
+    /* --- Буквы кода --- */
+    function collectLetters() {
+      letters = [];
+      const box = $("code");
+      const style = getComputedStyle(box);
+      ctx.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+      const range = document.createRange();
+      segments.forEach((item) => {
+        const node = item.shown.firstChild;
+        if (!node) return;
+        const color = getComputedStyle(item.shown).color;
+        let offset = 0;
+        item.chars.forEach((ch) => {
+          const end = offset + ch.length;
+          if (ch.trim()) {
+            range.setStart(node, offset);
+            range.setEnd(node, end);
+            const r = range.getBoundingClientRect();
+            const rose = roses[(letters.length * 3) % roses.length];
+            let to;
+            if (Math.random() < 0.6) {
+              const p = rose.path[(Math.random() * rose.path.length) | 0];
+              to = [p[0], p[1]];
+            } else {
+              const a = rand(0, TAU), d = rose.R * 0.45 * Math.sqrt(Math.random());
+              to = [rose.x + Math.cos(a) * d, rose.y + Math.sin(a) * d];
+            }
+            letters.push({ ch, color, x: r.left + r.width / 2, y: r.top + r.height / 2, to,
+              delay: rand(0, 420) + (r.top / H) * 260, a: rand(0, TAU), orbit: rand(0.45, 1), spin: rand(-5, 5),
+              font: style.fontSize + " " + style.fontFamily });
+          }
+          offset = end;
+        });
+      });
+    }
+    function drawLetters() {
+      if (!letters.length) return;
+      const A = art();
+      const rx = Math.min(W * 0.44, 300), ry = rx * 0.62, cx = W / 2, cy = H * 0.42;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = letters[0].font;
+      letters = letters.filter((l) => {
+        const u = clamp01((T - l.delay) / FLY_MS);
+        if (u >= 1) { if (Math.random() < 0.5) spark(l.to[0], l.to[1], 0.06, 1); return false; }
+        const a = l.a + u * u * 9 + u * 2;
+        const lift = easeInOut(clamp01(u / 0.42)), land = easeInOut(clamp01((u - 0.45) / 0.55));
+        const ox = cx + Math.cos(a) * rx * l.orbit, oy = cy + Math.sin(a) * ry * l.orbit;
+        const x = mix(mix(l.x, ox, lift), l.to[0], land), y = mix(mix(l.y, oy, lift), l.to[1], land);
+        const depth = 1 + Math.sin(a) * 0.35 * lift * (1 - land);
+        const glowSize = 15 * lift * depth;
+        if (glowSize > 1) {
+          ctx.globalAlpha = 0.55 * lift;
+          ctx.drawImage(land > 0.35 ? A.blue : A.gold, x - glowSize, y - glowSize, glowSize * 2, glowSize * 2);
+        }
+        ctx.save();
+        ctx.globalAlpha = 1 - clamp01((u - 0.86) / 0.14);
+        ctx.translate(x, y);
+        ctx.rotate(l.spin * lift * (1 - land * 0.4));
+        const s = mix(1, 1.35, lift) * depth * mix(1, 0.5, land);
+        ctx.scale(s, s);
+        ctx.fillStyle = land > 0.35 ? "#B4CCFF" : l.color;
+        ctx.fillText(l.ch, 0, 0);
+        ctx.restore();
+        return true;
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    /* --- Букет --- */
+    const sway = (rose, i) => ({
+      x: rose.x + Math.sin(T * 0.0011 + i * 1.3) * 3.2,
+      y: rose.y + Math.cos(T * 0.0009 + i * 2.1) * 2.4
+    });
+
+    function drawBouquet3D(dt, alpha) {
+      const A = art();
+      const step = (from, ms) => clamp01((T - from) / ms);
+      const opened = roses.reduce((sum, r) => sum + r.open, 0) / roses.length;
+      const hold = allAt ? easeInOut(clamp01((T - allAt - 1200) / 2600)) : 0;
+      glow += (0.2 * step(0, 2500) + 0.3 * opened - glow) * Math.min(1, dt * 0.004);
+      const gs = Math.max(W, 420) * (0.85 + opened * 0.3);
+      ctx.globalAlpha = glow * alpha;
+      ctx.drawImage(A.blue, W / 2 - gs, H * 0.4 - gs, gs * 2, gs * 2);
+
+      // букет поворачивается за пальцем, а в конце показывает себя с двух сторон
+      const want = pointer.x > -900 ? (pointer.x / W - 0.5) * 0.7 : 0;
+      pull += (want - pull) * Math.min(1, dt * 0.004);
+      yaw = Math.sin(T * 0.0006) * 0.13 + pull + Math.sin(hold * TAU) * 0.42 + whirl * TAU;
+      const pitch = 0.04 + Math.sin(T * 0.00045) * 0.035;
+
+      roses.forEach((rose) => { if (rose.opening && rose.open < 1) rose.open = Math.min(1, rose.open + dt / OPEN_MS); });
+      const items = bouquetItems(F, roses.map((q) => easeInOut(q.open)), {
+        stem: step(1200, 2100), leaf: step(2100, 1700), bud: easeOut(step(2700, 1500)), gyp: easeOut(step(3300, 1100)),
+        paper: easeInOut(step(3600, 1200)), bow: easeBack(step(4600, 700))
+      }, yaw, pitch, T);
+      const size = unit * (1 + hold * 0.1) * (1 - whirl * 0.18), bw = Math.min(W, size * 8.4), cy = H * 0.365;
+      tick3 += 1;
+      const fresh = tick3 % (sharp < 1.5 ? 3 : 2) === 1;
+      const shot = F.render(items, bw * dpr, H * dpr, size * dpr, bw * dpr / 2, cy * dpr, 5.2, fresh || calm() ? 2 : 1);
+      if (!shot) { F = null; flora = null; layout(); return; }
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(shot.canvas, shot.sx, shot.sy, shot.w, shot.h, (W - bw) / 2, 0, shot.w / dpr, shot.h / dpr);
+      ctx.globalAlpha = 1;
+
+      // где розы оказались на экране после поворота
+      const ca = Math.cos(yaw), sa = Math.sin(yaw), cb = Math.cos(pitch), sb = Math.sin(pitch);
+      roses.forEach((rose, i) => {
+        const q = ROSES3D[i], x = ca * q[0] + sa * q[2], z0 = -sa * q[0] + ca * q[2];
+        const y = cb * q[1] - sb * z0, z = sb * q[1] + cb * z0, k = 11 / (11 - z) * size;
+        rose.x = W / 2 + x * k; rose.y = cy - y * k; rose.R = k * q[3];
+        if (ready && !rose.opening) {   // мягкое мерцание подсказывает, куда нажать
+          const beat = 0.5 + 0.5 * Math.sin(T * 0.004 - i * 0.9), g = rose.R * (0.75 + beat * 0.25);
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.16 + beat * 0.3;
+          ctx.drawImage(A.gold, rose.x - g, rose.y - g, g * 2, g * 2);
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+        }
+      });
+    }
+
+    function drawBouquet(dt, alpha) {
+      if (alpha === undefined) alpha = 1;
+      if (F) { drawBouquet3D(dt, alpha); return; }
+      if (alpha < 0.5) return;
+      const A = art();
+      const opened = roses.reduce((sum, r) => sum + r.open, 0) / roses.length;
+      const target = 0.25 * clamp01(T / 2500) + 0.5 * opened;
+      glow += (target - glow) * Math.min(1, dt * 0.004);
+      const gs = Math.max(W, 420) * (0.85 + opened * 0.3);
+      ctx.globalAlpha = glow;
+      ctx.drawImage(A.blue, W / 2 - gs, H * 0.4 - gs, gs * 2, gs * 2);
+      ctx.globalAlpha = 1;
+
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      roses.forEach((rose, i) => {
+        const grow = easeInOut(clamp01((T - 1300 - i * 70) / 1500));
+        if (grow <= 0) return;
+        const n = rose.path.length - 1, reach = n * grow, end = sway(rose, i);
+        ctx.beginPath();
+        for (let k = 0; k <= Math.ceil(reach); k += 1) {
+          const a = rose.path[Math.min(k, n)];
+          const b = rose.path[Math.max(0, k - 1)];
+          const part = k > reach ? reach - (k - 1) : 1;
+          const pull = Math.pow(k / n, 3);
+          const x = mix(b[0], a[0], part) + (end.x - rose.x) * pull, y = mix(b[1], a[1], part) + (end.y - rose.y) * pull;
+          if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.strokeStyle = "#1C4236";
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = "#4F8163";
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      });
+
+      sprigs.forEach((s) => {
+        const k = clamp01((T - s.at) / 500);
+        if (!k) return;
+        ctx.globalAlpha = k * (0.55 + 0.45 * Math.sin(T * 0.002 + s.ph));
+        ctx.drawImage(A.gold, s.x - s.s * 4, s.y - s.s * 4, s.s * 8, s.s * 8);
+        ctx.globalAlpha = k;
+        ctx.fillStyle = "#FFF3DC";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.s * k, 0, TAU);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      roses.forEach((rose, i) => {
+        const k = easeOut(clamp01((T - 2300 - i * 60) / 900));
+        if (!k) return;
+        const p = sway(rose, i);
+        const count = i === 6 ? 0 : 3;
+        for (let j = 0; j < count; j += 1) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(rose.out + Math.PI / 2 + (j - 1) * 0.75 + Math.sin(T * 0.001 + i + j) * 0.04);
+          drawLeaf(ctx, rose.R * (1.3 + (j === 1 ? 0.18 : 0)) * k);
+          ctx.restore();
+        }
+      });
+
+      roses.forEach((rose, i) => {
+        if (rose.opening && rose.open < 1) {
+          rose.open = Math.min(1, rose.open + dt / OPEN_MS);
+          rose.still = null;
+        }
+        const born = easeBack(clamp01((T - 2500 - i * 90) / 700));
+        if (born <= 0) return;
+        const p = sway(rose, i);
+        if (!rose.opening && ready) {   // мягкий пульс подсказывает, куда нажать
+          const beat = (T * 0.0007 + i / 7) % 1;
+          ctx.globalAlpha = (1 - beat) * 0.55;
+          ctx.strokeStyle = "#B4CCFF";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rose.R * (0.6 + beat * 0.5), 0, TAU);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        if (rose.open > 0 && rose.open < 1) {
+          drawRose(ctx, p.x, p.y, rose.R, rose.open, rose.seed);
+        } else {
+          if (!rose.still) rose.still = roseImage(rose.R, rose.open, rose.seed, dpr);
+          const breathe = born * (1 + Math.sin(T * 0.0014 + i) * 0.012);
+          const s = rose.still.size * breathe;
+          ctx.drawImage(rose.still.canvas, p.x - s / 2, p.y - s / 2, s, s);
+        }
+      });
+      drawRibbon(easeBack(clamp01((T - 2700) / 600)));
+    }
+
+    function drawRibbon(k) {
+      if (k <= 0) return;
+      const u = roses[0].R * 0.62;
+      ctx.save();
+      ctx.translate(tie.x, tie.y);
+      ctx.scale(k * u, k * u);
+      const f = ctx.createLinearGradient(0, -0.6, 0, 1.6);
+      f.addColorStop(0, "#FDBA74");
+      f.addColorStop(0.45, "#F59E0B");
+      f.addColorStop(1, "#B45F06");
+      ctx.fillStyle = f;
+      const wag = Math.sin(T * 0.0016) * 0.06;
+      [-1, 1].forEach((d) => {
+        ctx.save();
+        ctx.scale(d, 1);
+        ctx.fill(new Path2D("M.05 .1C.3 .5 .5 1 .42 1.75L.68 1.55L.9 1.68C.9 1 .6 .4 .15 0Z"));
+        ctx.rotate(wag);
+        ctx.fill(new Path2D("M0 0C.35-.62 1.25-.8 1.36-.3C1.45 .22 .6 .34 0 .05Z"));
+        ctx.fillStyle = "rgba(90,40,0,0.35)";
+        ctx.fill(new Path2D("M.2-.03C.5-.35 1.02-.5 1.1-.24C1.12 .02 .6 .12 .2 .03Z"));
+        ctx.restore();
+      });
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.25, 0.23, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function openRose(rose, i) {
+      if (!ready || rose.opening) return;
+      rose.opening = true;
+      lastTouch = T;
+      const p = F ? rose : sway(rose, i);
+      spark(p.x, p.y, 0.34, 34);
+      loosePetals(p.x, p.y, 8);
+      try { if (pointer.down && navigator.vibrate) navigator.vibrate(12); } catch (e) { /* не критично */ }
+      if (roses.every((r) => r.opening)) { allAt = T; doneAt = T + HOLD_MS; if (onDone) onDone(); }
+    }
+    function openNext() {
+      const order = [6, 0, 3, 4, 1, 2, 5];
+      const i = order.find((n) => !roses[n].opening);
+      if (i !== undefined) openRose(roses[i], i);
+    }
+    function touchBuds() {
+      let best = -1, near = Infinity;
+      roses.forEach((r, i) => {
+        const d = Math.hypot(r.x - pointer.x, r.y - pointer.y);
+        if (!r.opening && d < Math.max(34, r.R * 0.95) && d < near) { near = d; best = i; }
+      });
+      if (best >= 0) openRose(roses[best], best);
+    }
+
+    /* --- Бабочки --- */
+    let wing = null;
+    function wingSprite() {
+      const c = makeCanvas(130, 200), g = c.getContext("2d");
+      g.translate(4, 104);
+      g.scale(112, 112);
+      const upper = new Path2D("M0 0C.12-.42 .7-.98 1-.84C1.16-.68 .92-.16 .6-.02C.4 .06 .15 .06 0 .04Z");
+      const lower = new Path2D("M0 .03C.3 .02 .72 .06 .78 .32C.82 .56 .62 .8 .44 .74C.22 .66 .06 .3 0 .08Z");
+      [lower, upper].forEach((path) => {
+        const f = g.createRadialGradient(0.1, 0, 0.05, 0.3, -0.1, 0.95);
+        f.addColorStop(0, "#0B1A5C"); f.addColorStop(0.3, "#2C62E8"); f.addColorStop(0.62, "#6FB0FF"); f.addColorStop(0.8, "#1E43B8"); f.addColorStop(1, "#060A20");
+        g.fillStyle = f; g.fill(path);
+        g.save(); g.clip(path);
+        g.strokeStyle = "rgba(5,10,36,0.45)"; g.lineWidth = 0.012;
+        for (let i = 0; i < 9; i += 1) { const a = -1.15 + i * 0.27; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(a) * 0.5, Math.sin(a) * 0.5 - 0.05, Math.cos(a) * 1.3, Math.sin(a) * 1.3); g.stroke(); }
+        g.strokeStyle = "#050818"; g.lineWidth = 0.1; g.stroke(path);
+        g.restore();
+      });
+      g.fillStyle = "rgba(230,240,255,0.9)";
+      [[0.93, -0.72], [0.96, -0.58], [0.9, -0.44], [0.7, 0.42], [0.66, 0.56]].forEach((p) => { g.beginPath(); g.arc(p[0], p[1], 0.02, 0, TAU); g.fill(); });
+      return c;
+    }
+    function addFlies(count) {
+      for (let i = 0; i < count; i += 1) {
+        const from = roses.length ? roses[(i * 2 + 1) % roses.length] : { x: W * Math.random(), y: H + 30 };
+        flies.push({ x: from.x, y: from.y, vx: rand(-0.05, 0.05), vy: -0.12, s: rand(17, 25), ph: rand(0, TAU), born: T, next: 0, tx: 0, ty: 0, side: i % 2 });
+      }
+    }
+    function drawFlies(dt) {
+      if (!wing) wing = wingSprite();
+      flies.forEach((b) => {
+        if (T > b.next || Math.hypot(b.tx - b.x, b.ty - b.y) < 30) {
+          b.next = T + rand(1400, 3000);
+          if (mode === "drift") {   // на открытке держатся краёв и не мешают читать
+            b.side = Math.random() < 0.1 ? 1 - b.side : b.side;
+            b.tx = b.side ? rand(W * 0.9, W) : rand(0, W * 0.1);
+            b.ty = rand(H * 0.05, H * 0.95);
+          } else { b.tx = rand(W * 0.08, W * 0.92); b.ty = rand(H * 0.06, H * 0.62); }
+        }
+        const dx = b.tx - b.x, dy = b.ty - b.y, d = Math.hypot(dx, dy) || 1;
+        b.vx += dx / d * 0.00022 * dt; b.vy += dy / d * 0.00022 * dt;
+        const px = b.x - pointer.x, py = b.y - pointer.y, pd = Math.hypot(px, py);
+        if (pd < 100 && pd > 0.1) { b.vx += px / pd * 0.0012 * dt; b.vy += py / pd * 0.0012 * dt; }
+        b.vx *= 1 - 0.0014 * dt; b.vy *= 1 - 0.0014 * dt;
+        b.x += b.vx * dt;
+        b.y += (b.vy + Math.sin(T * 0.011 + b.ph) * 0.035) * dt;
+        const flap = 0.18 + 0.82 * Math.abs(Math.sin(T * 0.0105 + b.ph));
+        ctx.save();
+        ctx.globalAlpha = clamp01((T - b.born) / 500);
+        ctx.translate(b.x, b.y);
+        ctx.rotate(Math.max(-0.7, Math.min(0.7, b.vx * 5)));
+        const k = b.s / 112 * clamp01((T - b.born) / 700);
+        [-1, 1].forEach((side) => {
+          ctx.save();
+          ctx.scale(side * flap * k, k);
+          ctx.drawImage(wing, -4, -104);
+          ctx.restore();
+        });
+        ctx.fillStyle = "#0A0E22";
+        ctx.beginPath();
+        ctx.ellipse(0, b.s * 0.08, b.s * 0.06, b.s * 0.34, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        if (Math.random() < 0.05) spark(b.x, b.y, 0.02, 1);
+      });
+    }
+
+    /* --- Большой переход: букет → вихрь → галактика → бабочка из лепестков → порыв ветра → письмо --- */
+    // Все моменты в миллисекундах от начала перехода
+    const GALAXY = 2000, GATHER = 3900, BURST = 8300, FALL = 9000, LAND = 10900;
+    let stars = [], burst = false, rays = null, moteSize = 12, wingArt = null, wingK = 1;
+    const phase = (t, from, ms) => clamp01((t - from) / ms);
+
+    function raysSprite() {
+      const c = makeCanvas(512, 512), g = c.getContext("2d");
+      g.translate(256, 256);
+      const f = g.createRadialGradient(0, 0, 20, 0, 0, 256);
+      f.addColorStop(0, "rgba(255,226,160,0.55)"); f.addColorStop(0.45, "rgba(130,170,255,0.22)"); f.addColorStop(1, "rgba(94,139,242,0)");
+      g.fillStyle = f;
+      for (let i = 0; i < 15; i += 1) {
+        const a = i / 15 * TAU + Math.sin(i * 5.3) * 0.12, w = 0.05 + 0.07 * Math.abs(Math.sin(i * 2.9));
+        for (let k = 3; k > 0; k -= 1) {   // мягкий край луча из трёх слоёв
+          g.globalAlpha = 0.4;
+          g.beginPath(); g.moveTo(0, 0);
+          g.lineTo(Math.cos(a - w * k / 2) * 260, Math.sin(a - w * k / 2) * 260);
+          g.lineTo(Math.cos(a + w * k / 2) * 260, Math.sin(a + w * k / 2) * 260);
+          g.closePath(); g.fill();
+        }
+      }
+      return c;
+    }
+    const spot = (sprite, x, y, s, alpha) => {
+      if (alpha <= 0.004) return;
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.drawImage(sprite, x - s, y - s, s * 2, s * 2);
+    };
+
+    // Точки, по которым лепестки складываются в бабочку: рисуем правое крыло и заполняем его сеткой
+    function wingPoints(count) {
+      const w = 220, h = 380, c = makeCanvas(w, h), g = c.getContext("2d");
+      const k = Math.min(W * 0.47, H * 0.27, 330) / w;
+      const top = new Path2D("M4 196C20 120 70 22 150 8c44-7 68 14 64 52-5 56-60 122-130 140-34 8-62 6-80 2z");
+      const low = new Path2D("M4 200c40-4 100-2 134 30 34 32 38 78 14 106-14 16-30 12-34 30-4 14-18 12-24-4C76 318 24 270 4 214z");
+      const paint = g.createRadialGradient(4, 200, 10, 4, 200, 260);
+      paint.addColorStop(0, "#F9BE5C"); paint.addColorStop(0.2, "#B4CCFF"); paint.addColorStop(0.62, "#5E8BF2"); paint.addColorStop(1, "#DCE8FF");
+      g.fillStyle = paint;
+      g.fill(top); g.fill(low);
+      const data = g.getImageData(0, 0, w, h).data, ink = (x, y) => data[((y | 0) * w + (x | 0)) * 4 + 3] > 128;
+      let area = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 128) area += 1;
+      let step = Math.sqrt(area * 2 / count), points = [];
+      do {   // сетка подбирается так, чтобы точек хватило всем лепесткам
+        points = [];
+        for (let y = step / 2, row = 0; y < h; y += step * 0.87, row += 1) {
+          for (let x = (row % 2) * step / 2; x < w; x += step) if (ink(x, y)) {
+            points.push([x * k, (y - 200) * k, x / w], [-x * k, (y - 200) * k, x / w]);
+          }
+        }
+        step *= 0.97;
+      } while (points.length < count);
+      moteSize = step * k * 2;
+      wingArt = c; wingK = k;
+      points.sort(() => Math.random() - 0.5);
+      return points;
+    }
+
+    function startWeave() {
+      mode = "weave";
+      weaveT = 0;
+      swapped = false; burst = false;
+      box = onPrepare();
+      if (!rays) rays = raysSprite();
+      const h = Math.min(box.h, H - box.y + 30), g = Math.max(26, Math.sqrt(box.w * h / 230));
+      const far = Math.hypot(W, H) * 0.55;
+      tiles = [];
+      for (let y = 0; y <= h + g * 0.4; y += g) for (let x = 0; x <= box.w + g * 0.4; x += g) {
+        const ux = Math.min(box.w - 6, Math.max(6, x + rand(-0.25, 0.25) * g)) / box.w, uy = Math.min(h, Math.max(6, y + rand(-0.25, 0.25) * g)) / h;
+        tiles.push({ ux, uy, rose: (Math.random() * roses.length) | 0, off: rand(0, TAU), gone: false, x: 0, y: 0,
+          s: g * rand(1.9, 2.35), d: rand(0, 1200), j: rand(0, 500), a: rand(0, TAU), o: rand(0, TAU), o2: rand(0, TAU), orbit: rand(0.6, 1.1),
+          spin: rand(1.4, 3.4) * (Math.random() < 0.5 ? -1 : 1), far: far * rand(0.2, 1.05), near: rand(0.55, 1.7),
+          fall: (1 - uy) * 480 + rand(0, 160), k: (ux + uy) / 2, dir: rand(-0.3, 1), t: (Math.random() * 4) | 0,
+          X: 0, Y: 0, Z: 0, S: 0, A: 0, R: 0, P: 0, spot: null });
+      }
+      tiles.sort(() => Math.random() - 0.5);
+      const writers = tiles.filter((p, i) => i % 7), points = wingPoints(writers.length * 3), n = writers.length;
+      // долетев до крыла, каждый лепесток рассыпается на три маленьких
+      writers.forEach((p, i) => { p.spot = points[i] || null; p.more = [points[i + n], points[i + n * 2]].filter(Boolean); p.e = 0; });
+      stars = Array.from({ length: 90 }, () => ({ a: rand(0, TAU), r: Math.sqrt(Math.random()) * Math.hypot(W, H) * 0.6, s: rand(1.2, 3.6), ph: rand(0, TAU) }));
+    }
+
+    // Поза бабочки: взмахи крыльев, наклон, бочка в воздухе и замах перед порывом ветра
+    function poseAt(t, cx, cy) {
+      const b = t - GATHER, wind = easeInOut(phase(t, BURST - 520, 440)), trick = phase(t, GATHER + 2150, 1050);
+      const beat = b * 0.0088, fold = mix(0.62 + 0.52 * Math.sin(beat), 1.38, wind);   // 0: крылья раскрыты, 1.57: сложены
+      const roll = Math.sin(b * 0.0013) * 0.2 * (1 - wind) + easeInOut(trick) * TAU;
+      return { fold, cos: Math.cos(fold), sin: Math.sin(fold), cr: Math.cos(roll), sr: Math.sin(roll), roll,
+        x: cx + Math.sin(b * 0.0011) * W * 0.05 * (1 - wind), y: cy + Math.cos(beat) * 15 * (1 - wind) - Math.sin(trick * Math.PI) * H * 0.07 + wind * 26,
+        k: 1 - 0.12 * wind };
+    }
+    function wingAt(s, o) {
+      const x = s[0] * o.cos * o.k, y = (s[1] - Math.abs(s[0]) * o.sin * 0.32) * o.k;   // поднятое крыло уходит вверх
+      return [o.x + x * o.cr - y * o.sr, o.y + x * o.sr + y * o.cr];
+    }
+    function drawWings(t, cx, cy) {   // мягкий свет крыльев между лепестками, тельце и усики
+      const show = phase(t, GATHER + 1000, 900) * (1 - phase(t, BURST, 140));
+      if (show <= 0) return;
+      const o = poseAt(t, cx, cy), h = wingArt.height;
+      ctx.save();
+      ctx.translate(o.x, o.y); ctx.rotate(o.roll); ctx.scale(o.k, o.k);
+      ctx.globalAlpha = show * 0.24;
+      [1, -1].forEach((side) => {
+        ctx.save();
+        ctx.transform(side * o.cos, -o.sin * 0.32, 0, 1, 0, 0);
+        ctx.drawImage(wingArt, 0, -200 * wingK, wingArt.width * wingK, h * wingK);
+        ctx.restore();
+      });
+      ctx.globalAlpha = show;
+      ctx.lineCap = "round"; ctx.strokeStyle = "#F9BE5C"; ctx.lineWidth = 2.2 * wingK + 0.6;
+      [1, -1].forEach((side) => {
+        const s = side * wingK;
+        ctx.beginPath(); ctx.moveTo(2 * s, -40 * wingK);
+        ctx.quadraticCurveTo(10 * s, -100 * wingK, 40 * s, -122 * wingK); ctx.stroke();
+        ctx.beginPath(); ctx.arc(41 * s, -123 * wingK, 4.5 * wingK, 0, TAU); ctx.fillStyle = "#FFE3AE"; ctx.fill();
+      });
+      ctx.fillStyle = "#0E1740";
+      ctx.beginPath(); ctx.ellipse(0, 22 * wingK, 8.5 * wingK, 70 * wingK, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -52 * wingK, 12 * wingK, 0, TAU); ctx.fill();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+
+    // Где сейчас каждый лепесток
+    function moveTiles(t, cx, cy, big) {
+      const n = tiles.length, boxH = Math.min(box.h, H - box.y + 30);
+      const reach = Math.min(W * 0.42, unit * 3), disk = Math.min(Math.max(W * 0.6, 250), H * 0.42, 430);
+      const tilt = 0.42 + 0.5 * easeInOut(phase(t, GALAXY + 400, 2400)), roll = -0.5;
+      const st = Math.sin(tilt), ct = Math.cos(tilt), cr = Math.cos(roll), sr = Math.sin(roll);
+      const pose = poseAt(t, cx, cy);
+      tiles.forEach((p, i) => {
+        p.A = 0;
+        if (t < BURST) {
+          if (t < p.d) return;
+          if (!p.gone) {   // отрывается от своей розы там, где она сейчас
+            const r = roses[p.rose], q = Math.sqrt(Math.random()) * r.R * 0.8;
+            p.gone = true; p.x = r.x + Math.cos(p.off) * q; p.y = r.y + Math.sin(p.off) * q;
+          }
+          const off = easeInOut(phase(t, p.d, 900)), gal = easeInOut(phase(t, GALAXY + p.j, 1300));
+          // вихрь вокруг букета
+          const a = p.o + t * 0.0021;
+          let x = mix(p.x, W / 2 + Math.cos(a) * reach * p.orbit, off), y = mix(p.y, cy + H * 0.22 * Math.asin(Math.sin(p.o2 + t * 0.0007)), off);
+          let z = Math.sin(a) * off, s = mix(0.3, 0.52, off);
+          if (gal > 0) {   // спиральная галактика
+            const r = Math.sqrt((i + 0.5) / n), loose = i % 4 === 0;   // часть лепестков рассыпана между рукавами
+            const th = (i % 2) * Math.PI + r * 3.9 + (loose ? p.off : Math.sin(p.off) * 0.42) + t * 0.0009 * (1.7 - r);
+            const gx = Math.cos(th) * r * disk, gd = Math.sin(th) * r * disk, gy = gd * st + Math.sin(p.o) * 12;
+            x = mix(x, cx + gx * cr - gy * sr, gal); y = mix(y, cy + gx * sr + gy * cr, gal);
+            z = mix(z, gd / disk * ct * 1.3, gal); s = mix(s, (loose ? 0.3 : 0.4) + 0.22 * (1 - r), gal);
+          }
+          p.A = clamp01((t - p.d) / 200);
+          p.S = p.s * s * (1 + z * 0.32);
+          p.R = p.a + p.spin * t * 0.0005; p.P = p.o + p.spin * t * 0.0011;
+          if (p.spot) {   // складываются в крылья, от тельца к краям
+            const e = easeInOut(phase(t, GATHER + p.spot[2] * 500 + p.j * 0.8, 1150));
+            if (e > 0) {
+              const here = wingAt(p.spot, pose), arc = Math.sin(e * Math.PI) * 60;
+              x = mix(x, here[0], e) + Math.cos(p.o2) * arc;
+              y = mix(y, here[1], e) + Math.sin(p.o2) * arc;
+              z = mix(z, 1, e);
+              p.S = mix(p.S, moteSize, e);
+              p.P = mix(p.P, Math.sin(t * 0.002 + p.o) * 0.35, e);
+              p.e = e;
+              p.more.forEach((m) => { const q = wingAt(m, pose); m.dx = (q[0] - here[0]) * e; m.dy = (q[1] - here[1]) * e; });
+            }
+          } else {        // остальные кружат кольцом вокруг бабочки
+            const e = easeInOut(phase(t, GATHER + p.j, 1700)), b = p.o + t * 0.0011, rr = Math.min(W * 0.52, 420) * (0.9 + p.orbit * 0.2);
+            const ex = Math.cos(b) * rr, ey = Math.sin(b) * rr * 0.62 + Math.sin(p.o2 + t * 0.001) * 14;
+            x = mix(x, cx + ex * 0.97 - ey * 0.24, e); y = mix(y, cy + ex * 0.24 + ey * 0.97, e); z = mix(z, Math.sin(b), e);
+          }
+          p.X = p.x0 = x; p.Y = p.y0 = y; p.Z = z; p.s0 = p.S / p.s; p.p0 = p.P;
+          p.A *= z < 0 ? 1 + z * 0.35 : 1;
+          return;
+        }
+        // взрыв: лепестки летят на зрителя, зависают и складываются в письмо
+        const b = t - BURST, out = 1 - Math.pow(1 - clamp01(b / 2300), 4), land = easeInOut(phase(t, FALL + p.fall, 1250));
+        const ang = p.o + b * 0.00016;
+        const bx = mix(p.x0, cx + Math.cos(ang) * p.far, out), by = mix(p.y0, cy + Math.sin(ang) * p.far, out) + b * b * 0.000022;
+        const tx = box.x + p.ux * box.w, ty = box.y + p.uy * boxH, swirl = Math.sin(land * Math.PI) * 46 * p.near;
+        const pulse = Math.max(0, 1 - Math.abs((t - LAND + 250) / 1100 - p.k) * 5);   // волна света по готовому письму
+        const q = phase(t, LAND + 500 + p.k * 1250 + p.j * 0.5, 1500), gust = q * q;
+        if (q >= 1) return;
+        p.Z = 1;
+        p.X = mix(bx, tx, land) + Math.cos(p.o2) * swirl + gust * W * 0.6 * p.dir + Math.sin(q * 6 + p.o) * 30 * q;
+        p.Y = mix(by, ty, land) + Math.sin(p.o2) * swirl - Math.sin(q * Math.PI * 0.8) * 90 - gust * 60;
+        p.S = p.s * mix(mix(p.s0, p.near, out), 1, land) * (1 + pulse * 0.2) * (1 + Math.sin(q * Math.PI) * 0.35 - gust * 0.4);
+        p.R = p.a + p.spin * t * 0.0005 * (1 - land) + p.spin * q * 0.8;
+        p.P = mix(p.p0, p.o + p.spin * t * 0.0011, out) * (1 - land) + pulse * 0.9 + q * 7;
+        p.A = 1 - gust * q;
+        if (p.spot) p.e = clamp01(1 - b / 500);   // мелкие лепестки гаснут во время взрыва
+      });
+    }
+    const drawTiles = (front) => tiles.forEach((p) => {
+      if (p.A <= 0.01 || (p.Z >= 0) !== front) return;
+      flyingPetal(p.X, p.Y, p.S, p.R, p.P, p.A, p.t);
+      if (p.e > 0.05) p.more.forEach((m, i) => flyingPetal(p.X + m.dx, p.Y + m.dy, p.S, p.R + 2 + i * 2, p.P, p.A * p.e, p.t));
+    });
+
+    function drawSky(t, cx, cy, big) {
+      const A = art();
+      const sky = phase(t, 800, 1500) * (1 - phase(t, FALL, 1600));
+      const push = 1 + 0.5 * easeOut(phase(t, BURST, 2200));
+      ctx.globalCompositeOperation = "lighter";
+      if (sky > 0) stars.forEach((s) => {
+        const a = s.a + t * 0.00005, x = cx + Math.cos(a) * s.r * push, y = cy + Math.sin(a) * s.r * push;
+        spot(A.cream, x, y, s.s * 1.6, sky * (0.35 + 0.5 * Math.abs(Math.sin(t * 0.0013 + s.ph))));
+      });
+      [[2900, 0.05, 0.16], [3700, 0.3, 0.05], [5000, 0.02, 0.62], [6300, 0.35, 0.08]].forEach((m) => {   // падающие звёзды
+        const k = phase(t, m[0], 750);
+        if (k <= 0 || k >= 1) return;
+        const x = W * m[1] + k * W * 0.75, y = H * m[2] + k * W * 0.32, len = 110 * Math.sin(k * Math.PI);
+        const f = ctx.createLinearGradient(x, y, x - len, y - len * 0.43);
+        f.addColorStop(0, "rgba(255,240,205,0.95)"); f.addColorStop(1, "rgba(180,204,255,0)");
+        ctx.globalAlpha = 1; ctx.strokeStyle = f; ctx.lineWidth = 2; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - len, y - len * 0.43); ctx.stroke();
+        spot(A.cream, x, y, 7, 0.9);
+      });
+      // сердце галактики, потом мягкое сияние за бабочкой
+      const heart = easeInOut(phase(t, GALAXY + 200, 1300)) * (1 - phase(t, BURST, 700));
+      if (heart > 0) {
+        const beat = 1 + Math.sin(t * 0.003) * 0.06, named = phase(t, GATHER, 1600);
+        spot(A.blue, cx, cy, big * mix(1.7, 2.6, named) * beat, heart * mix(0.7, 0.5, named));
+        spot(A.gold, cx, cy, big * 0.55 * beat, heart * 0.6 * (1 - named));
+        const beams = named * (1 - phase(t, BURST, 500));
+        [1, -0.6].forEach((dir, i) => {
+          if (beams <= 0) return;
+          const s = big * (3.1 - i * 0.5) * (0.7 + 0.3 * beams);
+          ctx.save();
+          ctx.translate(cx, cy); ctx.rotate(t * 0.00016 * dir + i);
+          ctx.globalAlpha = beams * 0.16;
+          ctx.drawImage(rays, -s, -s, s * 2, s * 2);
+          ctx.restore();
+        });
+      }
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+    }
+
+    function drawBurst(t, cx, cy) {
+      const A = art(), k = phase(t, BURST, 1300);
+      if (k <= 0 || k >= 1) return;
+      ctx.globalCompositeOperation = "lighter";
+      spot(A.cream, cx, cy, Math.max(W, H) * (0.45 + k * 0.6), Math.pow(1 - k, 3) * 0.95);
+      [0, 0.12, 0.26].forEach((lag, i) => {   // ударная волна
+        const q = clamp01((k - lag) / (1 - lag));
+        if (q <= 0) return;
+        ctx.globalAlpha = Math.pow(1 - q, 2) * 0.8;
+        ctx.strokeStyle = i === 1 ? "#F9BE5C" : "#B4CCFF";
+        ctx.lineWidth = 1 + 9 * (1 - q);
+        ctx.beginPath(); ctx.arc(cx, cy, easeOut(q) * Math.hypot(W, H) * 0.6, 0, TAU); ctx.stroke();
+      });
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+    }
+
+    function drawWeave(dt) {
+      weaveT += dt;
+      const t = weaveT, cx = W / 2, cy = H * 0.42, big = Math.min(W * 0.44, H * 0.27, 300);
+      moveTiles(t, cx, cy, big);
+      drawSky(t, cx, cy, big);
+      drawTiles(false);
+
+      const alpha = 1 - phase(t, 1600, 1100);
+      whirl = easeInOut(phase(t, 0, 2800));   // букет делает полный оборот и растворяется
+      if (alpha > 0) drawBouquet(dt, alpha);
+
+      if (!burst && t >= BURST) {
+        burst = true;
+        spark(cx, cy, 1.1, 130);
+        loosePetals(cx, cy, 16);
+        flies.forEach((b) => { b.vx += rand(-0.5, 0.5); b.vy += rand(-0.5, 0.3); });
+        try { if (navigator.vibrate) navigator.vibrate([20, 40, 60]); } catch (e) { /* не критично */ }
+      }
+      if (t > GATHER + 1100 && t < BURST && Math.random() < 0.6) {   // золотая пыльца сыплется с крыльев
+        const p = tiles[(Math.random() * tiles.length) | 0];
+        if (p.spot && p.Z > 0.9) spark(p.X, p.Y, 0.05, 1);
+      }
+
+      if (!swapped) {   // основа письма проступает под лепестками
+        const k = phase(t, LAND - 700, 600);
+        if (k > 0) {
+          ctx.globalAlpha = k;
+          ctx.fillStyle = "#151D42";
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(box.x, box.y, box.w, box.h, 20); else ctx.rect(box.x, box.y, box.w, box.h);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+      drawTiles(true);
+      drawWings(t, cx, cy);
+      drawBurst(t, cx, cy);
+
+      const edge = phase(t, LAND - 900, 1300);
+      if (edge > 0 && edge < 1) {   // два огонька обводят письмо по краю
+        const A = art(), h = Math.min(box.h, H - box.y), way = easeInOut(edge) * (box.w + h);
+        [-1, 1].forEach((side) => {
+          const x = way < box.w / 2 ? way : (way < box.w / 2 + h ? box.w / 2 : box.w + h - way);
+          const y = clamp01((way - box.w / 2) / h) * h, px = box.x + box.w / 2 + side * x, py = box.y + y;
+          spot(A.gold, px, py, 26, 0.9); spot(A.cream, px, py, 9, 1);
+          ctx.globalAlpha = 1;
+          spark(px, py, 0.05, 2);
+        });
+      }
+      if (!swapped && t >= LAND) { swapped = true; onCovered(); }
+      if (t > LAND + 3550) startDrift();
+    }
+
+    /* --- Огонёк-перо: бежит по строкам и зажигает слова --- */
+    let quill = null;
+    function pen(nodes, ats, total) {
+      quill = { nodes, ats, total, from: performance.now(), x: null, y: 0, i: 0 };
+    }
+    function drawPen(dt) {
+      if (!quill) return;
+      const p = quill, t = performance.now() - p.from;
+      while (p.i < p.ats.length - 1 && p.ats[p.i + 1] <= t) p.i += 1;
+      const r = p.nodes[p.i].getBoundingClientRect(), next = p.i < p.ats.length - 1 ? p.ats[p.i + 1] : p.total;
+      const tx = r.left + r.width * clamp01((t - p.ats[p.i]) / (next - p.ats[p.i])), ty = r.top + r.height * 0.55 + Math.sin(t * 0.016) * 4;
+      if (p.x === null) { p.x = tx - 60; p.y = ty - 50; }
+      const k = Math.min(1, dt * 0.022);
+      p.x += (tx - p.x) * k; p.y += (ty - p.y) * k;
+      const A = art();
+      ctx.globalCompositeOperation = "lighter";
+      spot(A.gold, p.x, p.y, 22, 0.85); spot(A.cream, p.x, p.y, 7, 1);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      if (Math.random() < 0.65) spark(p.x, p.y, 0.035, 1);
+      if (t > p.total) { spark(p.x, p.y, 0.14, 14); quill = null; }
+    }
+
+    /* --- Живой фон открытки --- */
+    function newDrift(anywhere) {
+      const edge = Math.random() < 0.72;
+      const x = edge ? (Math.random() < 0.5 ? rand(-10, W * 0.14) : rand(W * 0.86, W + 10)) : rand(0, W);
+      return { age: 0, x, y: anywhere ? rand(-H * 0.6, H * 0.5) : rand(-90, -30), s: rand(15, 30), a: rand(0, TAU), va: rand(-0.0009, 0.0009),
+        f: rand(0, TAU), vf: rand(0.0008, 0.002), vx: 0, vy: 0, fall: rand(0.022, 0.05), ph: rand(0, TAU), t: (Math.random() * 4) | 0 };
+    }
+    function startDrift() {
+      mode = "drift";
+      tiles = []; roses = []; sprigs = [];
+      flies.splice(2);
+      scrollWas = window.scrollY;
+      const count = Math.round(Math.min(30, 13 + W / 60));
+      drift = Array.from({ length: count }, () => newDrift(true));
+    }
+    function drawDrift(dt) {
+      const scrolled = window.scrollY - scrollWas;
+      scrollWas = window.scrollY;
+      const half = Math.min(W, 520) / 2 - 16;
+      drift.forEach((p, i) => {
+        const dx = p.x - pointer.x, dy = p.y - pointer.y, d = Math.hypot(dx, dy);
+        if (d < 110 && d > 0.1) {
+          const force = (1 - d / 110) * 0.0022 * dt;
+          p.vx += dx / d * force + pointer.vx * force * 0.35;
+          p.vy += dy / d * force + pointer.vy * force * 0.35;
+        }
+        p.vx *= 1 - 0.0016 * dt; p.vy *= 1 - 0.0016 * dt;
+        p.x += (p.vx + Math.sin(T * 0.0007 + p.ph) * 0.014) * dt;
+        p.y += (p.vy + p.fall) * dt - scrolled * (0.15 + p.s * 0.012);
+        p.a += (p.va + p.vx * 0.004) * dt;
+        p.f += p.vf * dt;
+        p.age += dt;
+        // над текстом лепестки почти прозрачные, по краям яркие
+        const inside = clamp01((half - Math.abs(p.x - W / 2)) / 22);
+        const calmDown = clamp01(1 - Math.hypot(p.vx, p.vy) * 4);
+        flyingPetal(p.x, p.y, p.s, p.a, p.f, mix(0.95, 0.24, inside * calmDown) * clamp01(p.age / 1200), p.t);
+        if (p.y > H + 50 || p.x < -90 || p.x > W + 90) drift[i] = newDrift(false);
+        else if (p.y < -H * 0.7) p.y = H + 40;
+      });
+      pointer.vx *= 0.9; pointer.vy *= 0.9;
+    }
+
+    /* --- Цикл --- */
+    function tick(now) {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(50, prev ? now - prev : 16);
+      prev = now;
+      T += dt;
+      slow = Math.max(0, slow + (dt > 26 ? 1 : -1));
+      if (slow > 14 && sharp > 1) {
+        sharp -= 0.5;
+        slow = 0;
+        resize();
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (mode === "bloom") {
+        drawBouquet(dt);
+        drawLetters();
+        if (allAt && !flies.length && T > allAt + 900) addFlies(5);
+        if (allAt && T > allAt + 600) {   // светлячки кружат вокруг букета
+          const a = T * 0.004, q = clamp01((T - allAt) / HOLD_MS);
+          for (let i = 0; i < 2; i += 1) spark(W / 2 + Math.cos(a + i * Math.PI) * Math.min(W * 0.4, unit * 3.2), H * (0.72 - q * 0.6) + Math.sin(a + i * Math.PI) * 34, 0.02, 1);
+        }
+        drawFlies(dt);
+        drawBits(dt);
+        if (!ready && T >= READY_MS) { ready = true; lastTouch = T; if (onReady) onReady(); }
+        if (ready && !doneAt) {
+          const started = roses.some((r) => r.opening);
+          if (T - lastTouch > (auto && started ? AUTO_NEXT_MS : AUTO_FIRST_MS)) { auto = true; openNext(); }
+        }
+        if (doneAt && T > doneAt) startWeave();
+      } else if (mode === "weave") {
+        drawWeave(dt);
+        drawFlies(dt);
+        drawBits(dt);
+        drawPen(dt);
+      } else if (mode === "drift") {
+        drawDrift(dt);
+        drawFlies(dt);
+        drawBits(dt);
+        drawPen(dt);
+      } else if (mode === "fx") {
+        drawBits(dt);
+      }
+    }
+    let auto = false;
+
+    function drawStill() {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      T = 9000;
+      drawBouquet(1000);
+    }
+
+    function start(handlers) {
+      stop();
+      mode = "bloom";
+      onReady = handlers.ready; onDone = handlers.done; onPrepare = handlers.prepare; onCovered = handlers.covered;
+      F = getFlora(); pull = 0; whirl = 0; quill = null; allAt = 0;
+      T = 0; prev = 0; glow = 0; doneAt = 0; ready = false; auto = false;
+      roses = []; bits = [];
+      W = 0;
+      resize();
+      canvas.classList.add("is-active");
+      if (calm()) {
+        roses.forEach((r) => { r.open = 1; r.opening = true; r.still = null; });
+        drawStill();
+        return;
+      }
+      collectLetters();
+      raf = requestAnimationFrame(tick);
+    }
+    function stop() {
+      cancelAnimationFrame(raf);
+      mode = "off";
+      letters = []; bits = []; drift = []; tiles = []; flies = []; quill = null;
+      canvas.classList.remove("is-active", "is-fx");
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    // только частицы поверх страницы, без букета
+    function fx() {
+      stop();
+      mode = "fx";
+      prev = 0;
+      resize();
+      canvas.classList.add("is-fx");
+      raf = requestAnimationFrame(tick);
+    }
+    // фонтан лепестков: для подписи в самом конце
+    function fountain(x, y) {
+      if (mode !== "drift") return;
+      loosePetals(x, y, 26);
+      spark(x, y, 0.4, 40);
+      addFlies(2);
+      flies.slice(-2).forEach((b) => { b.x = x; b.y = y; });
+    }
+    const release = () => canvas.classList.remove("is-active");
+
+    /* --- Палец и мышь --- */
+    function move(e) {
+      const p = e.touches ? e.touches[0] : e;
+      if (!p) return;
+      if (pointer.x > -900) {
+        pointer.vx = Math.max(-60, Math.min(60, p.clientX - pointer.x)) / 16;
+        pointer.vy = Math.max(-60, Math.min(60, p.clientY - pointer.y)) / 16;
+      }
+      pointer.x = p.clientX;
+      pointer.y = p.clientY;
+      if (mode === "bloom" && !calm()) {
+        spark(pointer.x, pointer.y, 0.05, 1);
+        if (pointer.down) { auto = false; touchBuds(); }
+      }
+    }
+    const leave = () => { pointer.down = false; pointer.x = pointer.y = -999; };
+    window.addEventListener("pointerdown", (e) => {
+      pointer.x = -999;
+      pointer.down = true;
+      move(e);
+      if (mode === "bloom" && !calm()) spark(e.clientX, e.clientY, 0.12, 8);
+      if (mode === "drift" || mode === "weave") { loosePetals(e.clientX, e.clientY, 3); spark(e.clientX, e.clientY, 0.12, 8); }
+    }, { passive: true });
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("touchmove", move, { passive: true });
+    window.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") leave(); else pointer.down = false; });
+    window.addEventListener("touchend", leave, { passive: true });
+    window.addEventListener("resize", resize);
+    canvas.addEventListener("wheel", (e) => e.preventDefault(), { passive: false });
+    canvas.addEventListener("keydown", (e) => {
+      if (mode === "bloom" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); auto = false; openNext(); }
+    });
+
+    return { start, stop, release, fx, spark, glyph, fountain, pen };
+  })();
+
+  /* ---------- Розы на самой открытке ---------- */
+  let minis = [];
+  let miniFrame = 0;
+  // specs: [x, y, радиус, задержка] в пикселях холста
+  function bloomMini(id, w, h, leaves, specs) {
+    const canvas = $(id);
+    const scale = Math.min(3, (window.devicePixelRatio || 1));
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    minis.push({ g: canvas.getContext("2d"), w, h, scale, leaves, specs, t: calm() ? 1e5 : 0 });
+    cancelAnimationFrame(miniFrame);
+    let prev = 0;
+    const tick = (now) => {
+      const dt = prev ? Math.min(50, now - prev) : 0;
+      prev = now;
+      minis = minis.filter((m) => {
+        m.t += dt;
+        m.g.setTransform(m.scale, 0, 0, m.scale, 0, 0);
+        m.g.clearRect(0, 0, m.w, m.h);
+        const grown = (l) => l[3] * easeOut(clamp01((m.t - l[4]) / 800));
+        const solid = drawFlowers3D(m.g, m.w, m.h, m.scale, m.leaves.map((l) => [l[0], l[1], l[2], grown(l)]),
+          m.specs.map((q) => [q[0], q[1], q[2] * easeOut(clamp01((m.t - q[3]) / 500)), easeInOut(clamp01((m.t - q[3] - 200) / 2200)), q[4]]));
+        if (!solid) m.leaves.forEach((l) => {
+          m.g.save();
+          m.g.translate(l[0], l[1]);
+          m.g.rotate(l[2]);
+          drawLeaf(m.g, l[3] * easeOut(clamp01((m.t - l[4]) / 800)) + 0.01);
+          m.g.restore();
+        });
+        let busy = false;
+        m.specs.forEach((s, i) => {
+          const born = easeOut(clamp01((m.t - s[3]) / 500)), open = clamp01((m.t - s[3] - 200) / 2200);
+          if (open < 1) busy = true;
+          if (born > 0 && !solid) drawRose(m.g, s[0], s[1], s[2] * born, open, i * 2.1 + s[2]);
+        });
+        return busy;
+      });
+      if (minis.length) miniFrame = requestAnimationFrame(tick);
+    };
+    miniFrame = requestAnimationFrame(tick);
+  }
+
+  /* ---------- Оживающий текст ---------- */
+  function splitTitle() {
+    const title = $("title");
+    const text = fill(CONFIG.greetingTitle);
+    title.textContent = "";
+    title.setAttribute("aria-label", text);
+    let n = 0;
+    text.split(" ").forEach((word, i) => {
+      if (i) title.append(" ");
+      const box = el("span", "word");
+      box.setAttribute("aria-hidden", "true");
+      Array.from(word).forEach((ch) => {
+        const letter = el("span", "letter", ch);
+        letter.style.setProperty("--n", n);
+        letter.style.setProperty("--dx", Math.round(rand(-70, 70)) + "px");
+        letter.style.setProperty("--dy", Math.round(rand(-90, 60)) + "px");
+        letter.style.setProperty("--turn", Math.round(rand(-120, 120)) + "deg");
+        box.append(letter);
+        n += 1;
+      });
+      title.append(box);
+    });
+  }
+
+  function wordsInto(node, text) {
+    node.textContent = "";
+    text.split(" ").forEach((word, i) => {
+      if (i) node.append(" ");
+      node.append(el("span", "w", word));
+    });
+    return node;
+  }
+  function splitText() {
+    const box = $("text");
+    box.textContent = "";
+    CONFIG.greetingParagraphs.forEach((p) => box.append(wordsInto(el("p", "words"), fill(p))));
+    wordsInto($("bonusesTitle"), fill(CONFIG.bonusesTitle));
+  }
+  function splitSignature() {
+    const node = $("signature"), text = fill(CONFIG.signature), box = el("span");
+    node.textContent = "";
+    box.setAttribute("aria-hidden", "true");
+    text.split(" ").forEach((word, i) => {
+      if (i) box.append(" ");
+      const w = el("span", "word");
+      Array.from(word).forEach((ch) => w.append(el("span", "w", ch)));
+      box.append(w);
+    });
+    node.append(el("span", "sr-only", text), box);
+  }
+
+  // Огонёк проходит по словам, и каждое загорается золотом, а потом остывает
+  function ignite(node, perChar, done) {
+    const words = Array.from(node.querySelectorAll(".w"));
+    if (calm()) { words.forEach((w) => w.classList.add("is-lit")); if (done) done(); return; }
+    let at = 0;
+    const ats = words.map((w) => { const now = at; at += 22 + w.textContent.length * perChar; return now; });
+    words.forEach((w, i) => later(() => w.classList.add("is-lit"), ats[i]));
+    stage.pen(words, ats, at);
+    later(() => { if (done) done(); }, at + 260);
+  }
+
+  // Абзацы пишутся по очереди; если до абзаца ещё не долистали, огонёк ждёт
+  function writeLetter(delay) {
+    const queue = Array.from(document.querySelectorAll("#text .words")).concat($("bonusesTitle"));
+    const next = () => {
+      const node = queue[0];
+      if (!node) return;
+      const r = node.getBoundingClientRect();
+      if (r.bottom < 0) {   // уже пролистали: показываем сразу
+        node.querySelectorAll(".w").forEach((w) => w.classList.add("is-lit"));
+        queue.shift(); next(); return;
+      }
+      if (!calm() && r.top > window.innerHeight * 0.93) { later(next, 200); return; }
+      queue.shift();
+      ignite(node, 15, next);
+    };
+    later(next, calm() ? 0 : delay);
+  }
+
+  // Искры в тот момент, когда буква заголовка встаёт на место
+  function sparkTitle() {
+    if (calm()) return;
+    $("title").querySelectorAll(".letter").forEach((node, n) => later(() => {
+      const r = node.getBoundingClientRect();
+      stage.spark(r.left + r.width / 2, r.top + r.height * 0.6, 0.09, 3);
+    }, 1100 + n * 48 + 560));
+  }
+
+  let watcher = null;
+  function watchScroll() {
+    if (watcher) watcher.disconnect();
+    const nodes = document.querySelectorAll("#screenCard .reveal");
+    nodes.forEach((n) => n.classList.remove("is-in"));
+    const shownAt = performance.now();
+    const show = (node, order) => {
+      // то, что видно сразу, ждёт, пока разлетятся лепестки и соберётся заголовок
+      const early = performance.now() - shownAt < 700;
+      node.style.setProperty("--base", (early ? 3600 + order * 250 : order * 140) + "ms");
+      node.classList.add("is-in");
+    };
+    if (!("IntersectionObserver" in window)) { nodes.forEach((n, i) => show(n, i)); return; }
+    watcher = new IntersectionObserver((entries) => {
+      entries.filter((e) => e.isIntersecting).forEach((e, i) => {
+        show(e.target, i);
+        watcher.unobserve(e.target);
+      });
+    }, { threshold: 0.15 });
+    nodes.forEach((n) => watcher.observe(n));
+  }
+
+  /* ---------- Сборка ---------- */
+  function setProgress(value) {
+    const percent = Math.round(value * 100);
+    const steps = CONFIG.compileSteps;
+    const text = steps[Math.min(steps.length - 1, Math.floor(value * steps.length))] || "";
+    $("trackFill").style.transform = "scaleX(" + value + ")";
+    $("buildPercent").textContent = percent + "%";
+    $("track").setAttribute("aria-valuenow", percent);
+    if ($("buildStep").textContent !== text) $("buildStep").textContent = text;
+  }
+
+  function run() {
+    const btn = $("runBtn");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    stopAll();
+    stage.stop();
+    btn.classList.remove("is-back");
+    finishTyping();
+    btn.classList.remove("is-ready");
+
+    setProgress(0);
+    $("build").classList.add("is-open");
+    $("build").setAttribute("aria-hidden", "false");
+
+    if (broken) { failBuild(); return; }
+
+    let start = 0;
+    const tick = (now) => {
+      if (!start) start = now;
+      const t = Math.min(1, (now - start) / BUILD_MS);
+      // лёгкая неравномерность, чтобы полоса двигалась живо
+      setProgress(Math.min(1, t + Math.sin(t * Math.PI * 3) * 0.035 * (1 - t)));
+      if (t < 1) frame = requestAnimationFrame(tick);
+      else later(bloom, 160);
+    };
+    frame = requestAnimationFrame(tick);
+  }
+
+  /* ---------- Первый запуск: ошибка ---------- */
+  function failBuild() {
+    let start = 0;
+    const tick = (now) => {
+      if (!start) start = now;
+      const t = Math.min(1, (now - start) / 1300);
+      setProgress(easeOut(t) * 0.64);
+      if (t < 1) { frame = requestAnimationFrame(tick); return; }
+      $("build").classList.add("is-failed");
+      $("buildStep").textContent = CONFIG.ui.failStep;
+      later(showCrash, 750);
+    };
+    frame = requestAnimationFrame(tick);
+  }
+
+  function showCrash() {
+    $("crashBar").textContent = CONFIG.editorFileName;
+    $("crashTitle").textContent = fill(CONFIG.ui.errorTitle);
+    $("crashText").textContent = fill(CONFIG.ui.errorText);
+    $("fixLabel").textContent = CONFIG.ui.fixButton;
+    $("fixBtn").disabled = false;
+    $("fixBtn").style.visibility = "";
+    $("driver").className = "driver";
+    $("driver").style.visibility = "";
+    dodges = 0;
+    $("crash").className = "crash";
+    $("crash").hidden = false;
+    $("screenCode").inert = true;
+    $("fixBtn").focus({ preventScroll: true });
+    later(() => {
+      try { if (navigator.vibrate) navigator.vibrate([70, 50, 40]); } catch (e) { /* не критично */ }
+    }, 360);
+  }
+
+  // Крестик не работает: окно отпрыгивает и отвечает
+  let dodges = 0;
+  function dodge() {
+    const words = CONFIG.ui.errorDodge || [];
+    if (words.length) $("crashBar").textContent = words[dodges % words.length];
+    const way = dodges % 2 ? 1 : -1;
+    dodges += 1;
+    if (calm() || !$("crashWin").animate) return;
+    $("crashWin").animate([
+      { transform: "none", easing: "cubic-bezier(0.2, 0.8, 0.4, 1)" },
+      { transform: "translate(" + way * 26 + "px, -30px) rotate(" + way * 8 + "deg)", offset: 0.35, easing: "cubic-bezier(0.6, 0, 0.8, 0.5)" },
+      { transform: "scale(1.04, 0.93)", offset: 0.68 },
+      { transform: "none" }
+    ], { duration: 520 });
+    $("driver").querySelector("svg").animate(
+      [0, -9, 9, -7, 5, 0].map((x) => ({ transform: "translateX(" + x + "px) rotate(" + x * 0.7 + "deg)" })), { duration: 560 });
+  }
+
+  /* ---------- Кнопка улетает и испаряется, код чинится ---------- */
+  function fixCode() {
+    const btn = $("fixBtn");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const closeBuild = () => {
+      $("build").classList.remove("is-open", "is-failed");
+      $("build").setAttribute("aria-hidden", "true");
+    };
+    if (calm()) {
+      $("crash").hidden = true;
+      closeBuild();
+      segments.filter((s) => s.fix).forEach(applyFix);
+      finishFix();
+      return;
+    }
+    stage.fx();
+    evaporate(btn);
+    closeBuild();
+    later(() => $("driver").classList.add("is-happy"), 160);
+    later(() => { $("crash").classList.add("is-out"); $("driver").classList.add("is-free"); }, 260);
+    later(() => { $("crash").hidden = true; repair(); }, 1450);
+  }
+
+  function evaporate(btn) {
+    const r = btn.getBoundingClientRect();
+    const ghost = btn.cloneNode(true);
+    ghost.removeAttribute("id");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.classList.add("fix--flying");
+    ghost.style.cssText = "left:" + r.left + "px;top:" + r.top + "px;width:" + r.width + "px;height:" + r.height + "px";
+    document.body.append(ghost);
+    btn.style.visibility = "hidden";
+    const up = Math.min(r.top - 40, window.innerHeight * 0.5);
+    ghost.animate([
+      { transform: "none", easing: "cubic-bezier(0.3, 0, 0.6, 1)" },
+      { transform: "translate(-10px, 26px) rotate(-5deg) scale(0.94)", offset: 0.16, easing: "cubic-bezier(0.2, 0.7, 0.4, 1)" },
+      { transform: "translate(34px, " + -up * 0.8 + "px) rotate(17deg) scale(0.9)", opacity: 1, filter: "blur(0px)", offset: 0.62 },
+      { transform: "translate(52px, " + -up + "px) rotate(28deg) scale(1.25)", opacity: 0, filter: "blur(14px)" }
+    ], { duration: 1150, fill: "forwards" });
+    later(() => ghost.remove(), 1200);
+  }
+
+  function applyFix(item) {
+    item.chars = Array.from(item.fix);
+    item.shown.textContent = item.fix;
+    item.fix = null;
+    item.row.classList.remove("is-bug");
+    item.row.classList.add("is-fixed");
+    item.row.firstChild.textContent = "✓";
+  }
+
+  /* Кот: сидит за редактором и лапой сбрасывает плохие значения, как стаканы со стола */
+  const CAT_HEAD = '<svg class="kitty__head" viewBox="0 0 132 104">' +
+    '<path d="M16 60 12 8q0-6 6-3l30 22zM116 60l4-52q0-6-6-3L84 27z" fill="#A4ACC0"/><path d="M22 40 19 17l16 13zM110 40l3-23-16 13z" fill="#F0A9B4"/>' +
+    '<path d="M66 20c36 0 54 22 54 52v60H12V72c0-30 18-52 54-52z" fill="#A4ACC0"/>' +
+    '<path d="M66 20v20M52 22l3 15M80 22l-3 15M14 66l15 4M13 80l15 0M118 66l-15 4M119 80l-15 0" stroke="#59627C" stroke-width="5" stroke-linecap="round"/>' +
+    '<ellipse cx="42" cy="62" rx="15" ry="16" fill="#D9EE8C"/><ellipse cx="90" cy="62" rx="15" ry="16" fill="#D9EE8C"/>' +
+    '<g class="kitty__pupils"><ellipse cx="42" cy="62" rx="7.5" ry="11" fill="#141828"/><ellipse cx="90" cy="62" rx="7.5" ry="11" fill="#141828"/><circle cx="45" cy="57" r="2.6" fill="#fff"/><circle cx="93" cy="57" r="2.6" fill="#fff"/></g>' +
+    '<g class="kitty__lids"><ellipse cx="42" cy="62" rx="16" ry="17" fill="#A4ACC0"/><ellipse cx="90" cy="62" rx="16" ry="17" fill="#A4ACC0"/><path d="M29 63q13 9 26 0M77 63q13 9 26 0" fill="none" stroke="#59627C" stroke-width="3.5" stroke-linecap="round"/></g>' +
+    '<ellipse cx="66" cy="93" rx="25" ry="17" fill="#EEF1F8"/><path d="M60 82h12l-6 7z" fill="#E88796"/><path d="M66 89q-1 8-9 7M66 89q1 8 9 7" fill="none" stroke="#59627C" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const CAT_ARM = '<svg class="kitty__arm" viewBox="0 0 58 620">' +
+    '<path d="M12 0h34v575H12z" fill="#A4ACC0"/><path d="M37 0h9v575h-9z" fill="#8790A8"/>' +
+    Array.from({ length: 19 }, (x, i) => '<path d="M12 ' + (22 + i * 28) + 'q15 9 24 0" fill="none" stroke="#59627C" stroke-width="6"/>').join("") +
+    '<path d="M29 560c17 0 27 12 27 29s-11 30-27 30S2 606 2 589s10-29 27-29z" fill="#EEF1F8"/>' +
+    '<path d="M20 618v-13M38 618v-13" stroke="#A9B2C8" stroke-width="3.4" stroke-linecap="round"/></svg>';
+
+  function makeKitty() {
+    const edge = $("code").closest(".editor").getBoundingClientRect();
+    const node = el("div", "kitty"), box = el("div", "kitty__box"), reach = el("div", "kitty__reach");
+    const seat = edge.left + edge.width * 0.16;
+    node.setAttribute("aria-hidden", "true");
+    node.style.top = edge.top + "px";
+    box.innerHTML = CAT_HEAD;
+    box.style.left = seat + "px";
+    reach.innerHTML = CAT_ARM;
+    node.append(box, reach);
+    document.body.append(node);
+    const arm = reach.firstChild, pupils = box.querySelector(".kitty__pupils");
+    let at = { x: edge.left + edge.width * 0.8, len: -10, r: 0 };
+    const css = (p) => "translateX(" + p.x + "px) rotate(" + p.r + "deg) translateY(" + (p.len - 620) + "px)";
+    const look = (x, y) => {
+      const dx = x - seat - 66, dy = y - edge.top + 40, d = Math.hypot(dx, dy) || 1;
+      pupils.style.transform = "translate(" + dx / d * 6 + "px," + dy / d * 5 + "px)";
+    };
+    arm.style.transform = css(at);
+    return {
+      node, edge, look,
+      mood(name) { node.className = "kitty " + name; },
+      // ведёт лапу через точки: [x, y кончика, наклон, доля времени]
+      paw(points, ms, easing) {
+        const frames = [{ transform: css(at), easing: easing || "ease-in-out" }];
+        points.forEach((p) => {
+          at = { x: p[0], len: p[1] - edge.top, r: p[2] };
+          frames.push({ transform: css(at), offset: p[3], easing: easing || "ease-in-out" });
+        });
+        arm.animate(frames, { duration: ms, fill: "forwards" });
+        const last = points[points.length - 1];
+        look(last[0], last[1]);
+      }
+    };
+  }
+
+  function repair() {
+    const bugs = segments.filter((s) => s.fix);
+    const cat = makeKitty(), up = cat.edge.top - 20;
+
+    // 1. плохие строки подсвечиваются, над редактором появляются уши, потом морда
+    bugs.forEach((item, i) => later(() => {
+      item.token.classList.add("t-bad");
+      item.row.classList.add("is-bug");
+    }, i * 90));
+    cat.look(cat.edge.left, cat.edge.top + 200);
+    later(() => cat.mood("is-peek"), 200);
+    later(() => cat.mood("is-up"), 900);
+    later(() => cat.look(cat.edge.right, cat.edge.top + 60), 1150);
+
+    // 2. первое значение кот осторожно трогает лапой, остальные смахивает всё быстрее
+    let at = 1500;
+    bugs.forEach((item, i) => {
+      const slow = i === 0, aim = slow ? 480 : 270, pats = slow ? 900 : (i === 1 ? 330 : 90), swipe = slow ? 260 : 210;
+      let right = 0, left = 0, y = 0;
+      later(() => {
+        const r = item.token.getBoundingClientRect();
+        right = Math.min(r.right + 18, window.innerWidth - 24); left = r.left - 6; y = r.top + r.height / 2 + 24;
+        cat.paw([[right, y, 0]], aim, "cubic-bezier(0.3, 0, 0.3, 1)");
+      }, at);
+      if (pats > 200) later(() => cat.paw(slow
+        ? [[right - 9, y, 3, 0.12], [right, y, 0, 0.26], [right, y, 0, 0.46], [right - 11, y, 4, 0.58], [right, y, 0, 0.72], [right + 8, y - 3, -4]]
+        : [[right - 9, y, 3, 0.4], [right + 6, y - 3, -4]], pats), at + aim);
+      const hit = at + aim + pats;
+      later(() => { cat.paw([[left, y, 9]], swipe, "cubic-bezier(0.5, 0, 0.8, 0.7)"); knock(item, swipe); }, hit);
+      later(() => { cat.paw([[left + 20, Math.max(up, y - 46), 0]], 230); }, hit + swipe + 40);
+      later(() => popIn(item), hit + swipe + 150);
+      if (slow) { later(() => cat.mood("is-up is-blink"), hit + swipe + 420); later(() => cat.mood("is-up"), hit + swipe + 700); }   // довольно жмурится
+      at = hit + swipe + (slow ? 860 : 330);
+    });
+
+    // 3. лапа тянется до самой кнопки и нажимает её
+    at += 260;
+    later(() => {
+      const b = $("runBtn").getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + 10;
+      cat.paw([[x, y - 26, 0, 0.7], [x, y + 4, 0]], 700, "cubic-bezier(0.4, 0, 0.3, 1)");
+    }, at);
+    later(finishFix, at + 690);
+    later(() => { cat.paw([[cat.edge.left + cat.edge.width * 0.6, up, 0]], 380, "cubic-bezier(0.5, 0, 0.7, 0.4)"); cat.look(cat.edge.left + 90, cat.edge.top + 300); }, at + 860);
+    setTimeout(() => cat.mood("is-up is-blink"), at + 1300);   // не через later: кнопку могут нажать раньше
+    setTimeout(() => cat.mood(""), at + 1750);
+    setTimeout(() => cat.node.remove(), at + 2350);
+  }
+
+  // лапа идёт справа налево и сбивает буквы одну за другой
+  function knock(item, ms) {
+    const style = getComputedStyle(item.shown), font = style.fontSize + " " + style.fontFamily;
+    const letters = item.chars.map((ch) => el("span", "", ch));
+    item.shown.textContent = "";
+    item.shown.append(...letters);
+    const n = letters.length;
+    letters.forEach((node, i) => later(() => {
+      const r = node.getBoundingClientRect();
+      node.className = "knocked";   // место под строку остаётся, код не прыгает
+      if (node.textContent.trim()) stage.glyph(node.textContent, r.left + r.width / 2, r.top + r.height / 2, font, -0.16);
+    }, ms * (0.25 + 0.75 * (n - 1 - i) / n)));
+  }
+
+  function popIn(item) {
+    const text = item.fix, words = text.split(" ");
+    let n = 0;
+    applyFix(item);
+    item.token.classList.remove("t-bad");
+    item.shown.textContent = "";
+    words.forEach((word, i) => {
+      if (i) item.shown.append(" ");
+      const box = el("span", "word-pop");
+      Array.from(word).forEach((ch) => {
+        const letter = el("i", "", ch);
+        letter.style.setProperty("--n", n);
+        n += 1;
+        box.append(letter);
+      });
+      item.shown.append(box);
+    });
+  }
+
+  function finishFix() {
+    broken = false;
+    const btn = $("runBtn");
+    segments.forEach((item) => { item.shown.textContent = item.chars.join(""); });   // снова обычный текст: из него соберётся букет
+    $("codePlain").textContent = segments.map((s) => s.chars.join("")).join("");
+    $("screenCode").inert = false;
+    setProgress(0);
+    $("hint").textContent = CONFIG.ui.runHintFixed;
+    btn.disabled = false;
+    btn.classList.add("is-ready", "is-back");
+    btn.focus({ preventScroll: true });
+    later(() => btn.classList.remove("is-back"), 700);
+    later(() => stage.stop(), 1600);
+  }
+
+  /* ---------- Код превращается в букет ---------- */
+  function bloom() {
+    const code = $("screenCode");
+    const hint = $("bloomHint");
+    const say = (text) => {
+      hint.classList.toggle("is-on", Boolean(text));
+      if (text) hint.textContent = text;
+    };
+    stage.start({
+      ready: () => say(CONFIG.ui.bloomHint),
+      done: () => { say(""); later(() => say(CONFIG.ui.bloomDone), 700); },
+      prepare: () => { say(""); return prepareCard(); },
+      covered: revealCard
+    });
+    root.classList.add("is-blooming");
+    code.classList.add("is-leaving");
+    $("stage").setAttribute("aria-label", CONFIG.ui.bloomHint);
+    $("stage").focus({ preventScroll: true });
+    if (calm()) {   // без движения: готовый букет, потом открытка
+      code.hidden = true;
+      say(CONFIG.ui.bloomDone);
+      later(() => { say(""); stage.stop(); prepareCard(); revealCard(); }, 2600);
+    }
+  }
+
+  /* ---------- Переход между экранами ---------- */
+  function transition(swap, fromNode) {
+    if (calm()) { swap(); return; }
+    const flash = $("flash");
+    const r = fromNode.getBoundingClientRect();
+    flash.style.setProperty("--fx", r.left + r.width / 2 + "px");
+    flash.style.setProperty("--fy", r.top + r.height / 2 + "px");
+    flash.className = "flash is-in";
+    later(() => {
+      swap();
+      flash.className = "flash is-out";
+      later(() => { flash.className = "flash"; }, FLASH_MS + 40);
+    }, FLASH_MS);
+  }
+
+  function setTheme(light) {
+    root.classList.toggle("is-light", light);
+    themeMeta.setAttribute("content", light ? "#0B1028" : "#090D1F");
+  }
+
+  // Открытка уже стоит на месте, но невидима: лепестки складываются точно по её краям
+  function prepareCard() {
+    root.classList.remove("is-blooming");   // полоса прокрутки должна появиться до замера
+    $("screenCard").classList.add("is-veiled");
+    splitTitle();
+    splitText();
+    splitSignature();
+    renderBonuses();
+    $("finale").hidden = true;
+    $("screenCode").hidden = true;
+    $("screenCode").classList.remove("is-leaving");
+    $("screenCard").hidden = false;
+    setTheme(true);
+    window.scrollTo(0, 0);
+    const r = document.querySelector(".card").getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }
+
+  function revealCard() {
+    stage.release();
+    $("screenCard").classList.remove("is-veiled");
+    $("title").focus({ preventScroll: true });
+    watchScroll();
+    sparkTitle();
+    writeLetter(1100 + $("title").querySelectorAll(".letter").length * 48 + 700);
+    bloomMini("cornerTop", 116, 116,
+      [[52, 50, 1.35, 62, 800], [52, 50, 0.75, 54, 900]],
+      [[50, 48, 40, 850]]);
+    bloomMini("cornerBottom", 190, 130,
+      [[120, 66, -1.5, 96, 1900], [80, 82, -1.95, 72, 2050], [126, 66, 0.1, 60, 2100], [92, 74, -0.5, 60, 2150]],
+      [[72, 84, 30, 2200], [132, 66, 46, 1950]]);
+    later(celebrate, 1100 + $("title").querySelectorAll(".letter").length * 48 + 500);
+  }
+
+  function showEditor() {
+    try { if (window.confetti && window.confetti.reset) window.confetti.reset(); } catch (e) { /* не критично */ }
+    stage.stop();
+    minis = [];
+    $("screenCard").hidden = true;
+    $("screenCode").hidden = false;
+    setTheme(false);
+    window.scrollTo(0, 0);
+
+    $("build").classList.remove("is-open");
+    $("build").setAttribute("aria-hidden", "true");
+    setProgress(0);
+    $("runBtn").disabled = false;
+    $("runBtn").classList.remove("is-ready");
+    renderCode();
+    later(startTyping, 350);
+  }
+
+  /* ---------- Карточки-бонусы ---------- */
+  const ICONS = [
+    // зонт
+    '<path d="M22 12a10 10 0 0 0-20 0Z"/><path d="M12 12v7.5a2.25 2.25 0 0 0 4.5 0"/><path d="M12 2V1"/>',
+    // билет
+    '<path d="M2 9V6.5a1.5 1.5 0 0 1 1.5-1.5h17A1.5 1.5 0 0 1 22 6.5V9a3 3 0 0 0 0 6v2.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 17.5V15a3 3 0 0 0 0-6Z"/><path d="M14 5v2.5M14 10.8v2.4M14 16.5V19"/>',
+    // флаг
+    '<path d="M5 22V3.5"/><path d="M5 4c3-1.6 5.5-1.2 7.5 0S17 5.6 20 4v10c-3 1.6-5.5 1.2-7.500 0S8 12.4 5 14"/>'
+  ];
+  let opened = 0;
+
+  function updateCounter() {
+    $("counter").textContent = CONFIG.ui.counter
+      .replace("{open}", opened)
+      .replace("{total}", CONFIG.bonuses.length);
+  }
+
+  function renderBonuses() {
+    opened = 0;
+    const list = $("bonusList");
+    list.textContent = "";
+
+    CONFIG.bonuses.forEach((bonus, i) => {
+      const item = el("li", "bonus reveal");
+
+      const button = el("button", "flip");
+      button.type = "button";
+      button.setAttribute("aria-expanded", "false");
+
+      const inner = el("span", "flip-inner");
+
+      const front = el("span", "flip-front");
+      const icon = el("span", "flip__icon");
+      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[i % ICONS.length] + "</svg>";
+      const label = el("span", "flip__label");
+      label.append(
+        el("span", "flip__tag", fill(bonus.tag)),
+        el("span", "flip__name", fill(bonus.frontTitle)),
+        el("span", "flip__tap", CONFIG.ui.tapHint)
+      );
+      front.append(icon, label);
+
+      const back = el("span", "flip-back");
+      back.setAttribute("aria-hidden", "true");
+      back.append(
+        el("span", "flip__head", fill(bonus.backTitle)),
+        el("span", "flip__text", fill(bonus.backText))
+      );
+
+      inner.append(front, back);
+      button.append(inner);
+      button.addEventListener("click", () => openBonus(button, front, back));
+      item.append(button);
+      list.append(item);
+    });
+    updateCounter();
+  }
+
+  function openBonus(button, front, back) {
+    if (button.classList.contains("is-open")) return;
+    button.classList.add("is-open");
+    button.setAttribute("aria-expanded", "true");
+    front.setAttribute("aria-hidden", "true");
+    back.setAttribute("aria-hidden", "false");
+    opened += 1;
+    updateCounter();
+    later(() => sparkle(button), 220);
+    if (opened === CONFIG.bonuses.length) later(() => showFinale(button), 1000);
+  }
+
+  function showFinale(lastButton) {
+    const finale = $("finale"), cat = $("cat");
+    finale.classList.remove("is-signed");
+    finale.classList.add("is-waiting");
+    finale.hidden = false;
+    // Подкручиваем к подписи, только если открытая карточка останется на экране
+    const shift = finale.getBoundingClientRect().bottom + 16 - window.innerHeight;
+    if (shift > 0 && lastButton.getBoundingClientRect().top - shift > 8) {
+      window.scrollBy({ top: shift, behavior: calm() ? "auto" : "smooth" });
+    }
+    const begin = () => {
+      // на маленьком экране кот и подпись ждут, пока до них долистают
+      const r = cat.getBoundingClientRect();
+      if (!calm() && r.top + r.height * 0.7 > window.innerHeight) { later(begin, 150); return; }
+      finale.classList.remove("is-waiting");
+      later(() => {
+        const c = cat.getBoundingClientRect();
+        if (!calm()) stage.fountain(c.left + c.width / 2, c.top + c.height / 2);
+        ignite($("signature"), 62, () => {   // подпись выводится огоньком, потом росчерк и салют
+          finale.classList.add("is-signed");
+          celebrate();
+        });
+      }, calm() ? 0 : 1700);
+    };
+    begin();
+  }
+
+  /* ---------- Конфетти ---------- */
+  function shoot(options) {
+    if (calm()) return;
+    try {
+      if (typeof window.confetti !== "function") throw new Error("canvas-confetti не загрузился");
+      window.confetti(Object.assign({ colors: COLORS, disableForReducedMotion: true }, options));
+    } catch (e) {
+      try { fallbackConfetti(options); } catch (ignored) { /* открытка работает и без конфетти */ }
+    }
+  }
+
+  function celebrate() {
+    shoot({ particleCount: 80, spread: 75, startVelocity: 42, origin: { x: 0.5, y: 0.55 }, scalar: 0.95 });
+    later(() => {
+      shoot({ particleCount: 40, angle: 60, spread: 60, startVelocity: 45, origin: { x: 0, y: 0.65 } });
+      shoot({ particleCount: 40, angle: 120, spread: 60, startVelocity: 45, origin: { x: 1, y: 0.65 } });
+    }, 260);
+  }
+
+  function sparkle(node) {
+    const r = node.getBoundingClientRect();
+    shoot({
+      particleCount: 28,
+      spread: 100,
+      startVelocity: 20,
+      gravity: 0.8,
+      ticks: 90,
+      scalar: 0.65,
+      origin: {
+        x: (r.left + r.width / 2) / window.innerWidth,
+        y: (r.top + r.height / 2) / window.innerHeight
+      }
+    });
+  }
+
+  // Простая замена на случай, если библиотека не загрузилась
+  function fallbackConfetti(o) {
+    const angle = o.angle === undefined ? 90 : o.angle;
+    const x0 = o.origin.x * window.innerWidth;
+    const y0 = o.origin.y * window.innerHeight;
+    for (let i = 0; i < Math.min(o.particleCount, 60); i += 1) {
+      const size = (5 + Math.random() * 6) * (o.scalar || 1);
+      const direction = (angle + (Math.random() - 0.5) * o.spread) * Math.PI / 180;
+      const power = o.startVelocity * (3 + Math.random() * 5);
+      const dx = Math.cos(direction) * power;
+      const dy = -Math.sin(direction) * power;
+      const turn = (Math.random() - 0.5) * 900;
+
+      const p = el("i", "spark");
+      p.style.cssText = "left:" + x0 + "px;top:" + y0 + "px;width:" + size + "px;height:" + size * 0.6 +
+        "px;background:" + COLORS[i % COLORS.length];
+      document.body.append(p);
+      const animation = p.animate([
+        { transform: "translate(0,0) rotate(0deg)", opacity: 1, easing: "cubic-bezier(0.1,0.7,0.4,1)" },
+        { transform: "translate(" + dx + "px," + dy + "px) rotate(" + turn / 2 + "deg)", opacity: 1, offset: 0.4, easing: "ease-in" },
+        { transform: "translate(" + dx * 1.3 + "px," + (dy + 320) + "px) rotate(" + turn + "deg)", opacity: 0 }
+      ], { duration: 1500 + Math.random() * 900 });
+      animation.onfinish = () => p.remove();
+    }
+  }
+
+  /* ---------- Старт ---------- */
+  function init() {
+    document.title = fill(CONFIG.ui.pageTitle);
+    $("fileName").textContent = CONFIG.editorFileName;
+    $("runLabel").textContent = CONFIG.ui.runButton;
+    $("hint").textContent = CONFIG.ui.runHint;
+    $("badge").textContent = fill(CONFIG.badgeText);
+    splitTitle();
+    splitText();
+    splitSignature();
+    $("againLabel").textContent = CONFIG.ui.restartButton;
+
+    $("runBtn").addEventListener("click", run);
+    $("fixBtn").addEventListener("click", fixCode);
+    $("crashClose").addEventListener("click", dodge);
+    if (CONFIG.catPhoto) { $("catPhoto").src = CONFIG.catPhoto; $("catPhoto").title = ""; }
+    $("againBtn").addEventListener("click", () => {
+      stopAll();
+      transition(showEditor, $("againBtn"));
+    });
+
+    setProgress(0);
+    renderCode();
+    later(getFlora, 40);   // готовим 3D заранее, чтобы букет появился без паузы
+    later(startTyping, 450);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
